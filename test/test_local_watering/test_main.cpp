@@ -83,6 +83,21 @@ void test_freshness_and_stop() {
   TEST_ASSERT_TRUE(current(wrap, s));
 }
 
+void test_final_start_slack() {
+  const Request r = validRequest();
+  const Snapshot first = validSnapshot();
+  Snapshot s = first;
+  s.unixSeconds += 3U;
+  s.millis += 4899U;
+  TEST_ASSERT_TRUE(finalFresh(r, first, s));
+  ++s.millis;
+  TEST_ASSERT_FALSE(finalFresh(r, first, s));
+  s = first; s.unixSeconds += 4U;
+  TEST_ASSERT_FALSE(finalFresh(r, first, s));
+  s = first; ++s.epoch;
+  TEST_ASSERT_FALSE(finalFresh(r, first, s));
+}
+
 void test_durable_day_and_rollback() {
   TEST_ASSERT_FALSE(mayReserve({false, kDay-1U}, kDay));
   TEST_ASSERT_FALSE(mayReserve({true, 0U}, kDay));
@@ -233,6 +248,7 @@ int main() {
   RUN_TEST(test_exact_request);
   RUN_TEST(test_freshness_and_stop);
   RUN_TEST(test_durable_day_and_rollback);
+  RUN_TEST(test_final_start_slack);
   RUN_TEST(test_sensor_policy_unchanged);
   RUN_TEST(test_one_local_attempt_and_reboot_record);
   RUN_TEST(test_storage_failures_never_scan_or_start);
