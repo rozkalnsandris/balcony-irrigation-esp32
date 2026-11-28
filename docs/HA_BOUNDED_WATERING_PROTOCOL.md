@@ -1,6 +1,6 @@
 # HA bounded watering protocol — build-only candidate (#69, #71, #73, #75)
 
-Source proposal for RPi5_main#1555. No flash, live MQTT, pump command, or HA cutover is authorized by this file or its merge.
+Historical source proposal for RPi5_main#1555. The build-only candidate now uses the hard-inhibited [local watering design (#79)](LOCAL_WATERING_CONTROLLER.md) instead of the distributed ticket/offer/start wire below. Retained for historical evidence; the cutoff and physical-release constraints still apply. No flash, live MQTT, pump command, or HA cutover is authorized.
 
 ## Build isolation
 
