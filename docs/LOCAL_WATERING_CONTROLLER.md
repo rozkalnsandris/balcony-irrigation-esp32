@@ -35,19 +35,28 @@ relaxation. Existing GPTimer and private single-use permit are reused; the
 permit never travels over MQTT.
 
 The candidate registers the SNTP notification callback before configuring
-CET/CEST. The callback signals a synchronization event; the loop compares
+CET/CEST. The callback records a monotonic uptime-second event (encoded as seconds + 1);
+negative or unrepresentable uptime is invalid. The loop accepts only a
+same/adjacent-second event (less than two seconds of actual callback-to-read
+delay) and measures the two-hour age from the callback's rounded-down tick,
+not from its consumption time. A delayed event latches a clock fault. The
+loop compares
 observed wall time with monotonic uptime and refuses observed rollback or
 large jumps. A recent observed sync is required. Day boundaries use local
 midnight and the next local midnight, including 23/25-hour DST days. This
 does not authenticate time, bound all unsampled jumps or prove actual sync
-latency. Every reboot blocks the first verified local day, conservatively
+latency before the callback; a concurrent clock change between observations
+remains unproven. Every reboot blocks the first verified local day, conservatively
 covering reset before a STOP marker or reservation can be committed.
 
 NVS namespace `localwatering`, u32 key `blockedday`: read an existing
 record, require a monotonic day increase, commit and reopen for readback.
 Missing, invalid or failed state inhibits; no request initializes or erases
 the store. The day key is tm_year * 366 + tm_yday + 1; it is ordered rather
-than a Unix day number. Bootstrap is not implemented or authorized. A
+than a Unix day number. Bootstrap is not implemented or authorized. The default Arduino NVS
+partition may be automatically erased during framework startup on certain
+initialization errors; an absent marker then blocks admission. See the
+bench preflight for the pinned source audit and provisioning constraints. A
 successful readback is not a power-loss experiment.
 
 STOP forces GPIO OFF in the existing callback, latches an inhibit until
@@ -66,8 +75,8 @@ for a production device. Do not flash it or send live MQTT requests.
 The native tests cover policy and synthetic adapter inputs, not actual
 SNTP, NVS persistence, reset behavior or physical cutoff.
 
-Before release: review clock callback integration with pinned Arduino,
-NVS bootstrap and power-loss/STOP behavior, exact artifact and updated
+Before release: verify actual clock behavior with the pinned Arduino build,
+review/authorize a separate NVS bootstrap artifact and procedure and power-loss/STOP behavior, exact artifact and updated
 isolated test matrix for local requests, verified independent physical
 cutoff, sensor calibration, publisher exclusivity and HA migration. The
 updated #75 plan in `docs/HA_CUTOFF_BENCH_PREFLIGHT.md` separates inhibited
