@@ -14,6 +14,25 @@ constexpr std::uint64_t kEarliestUnix = 1700000000ULL;
 constexpr std::uint64_t kMaxAgeSeconds = 5U;
 constexpr std::size_t kRequestLength = 18U;  // water45: + 10 digits
 
+// Encode callback uptime seconds plus one; zero means no event. Reject
+// negative or out-of-range uptime rather than allowing a wrapped tick.
+constexpr std::uint32_t kInvalidSyncEvent = UINT32_MAX;
+constexpr std::int64_t kMicrosPerSecond = 1000000LL;
+inline std::uint32_t syncEventTick(std::int64_t mono) {
+  if (mono < 0 || mono / kMicrosPerSecond >= UINT32_MAX - 1ULL)
+    return kInvalidSyncEvent;
+  return static_cast<std::uint32_t>(mono / kMicrosPerSecond) + 1U;
+}
+inline bool syncEventFresh(std::uint32_t event, std::int64_t mono) {
+  const auto now = syncEventTick(mono);
+  // Same or adjacent second: actual callback-to-observation delay <2 s.
+  return event != 0U && event != kInvalidSyncEvent &&
+         now != kInvalidSyncEvent && now >= event && now - event <= 1U;
+}
+inline std::int64_t syncEventFloor(std::uint32_t event) {
+  return static_cast<std::int64_t>(event - 1U) * kMicrosPerSecond;
+}
+
 struct Request {
   std::uint64_t sentAt = 0U;
   std::uint32_t receivedMs = 0U;
