@@ -99,6 +99,16 @@ inline bool qualifies(const ha_fresh_offer::Scan& scan) {
   return unknown <= 2U && dry >= 2U && wet + unknown < 8U;
 }
 
+// Leave at least one whole second of wall-clock slack (integer timestamp)
+// and 100 ms of queue slack for the existing final hardware guard.
+inline bool finalFresh(const Request& request, const Snapshot& checked,
+                       const Snapshot& now) {
+  return sameWindow(request, checked, now) &&
+         now.unixSeconds - request.sentAt < kMaxAgeSeconds - 1U &&
+         static_cast<std::uint32_t>(now.millis - request.receivedMs) <
+             ha_bounded_watering::kMaxQueuedMs - 100U;
+}
+
 enum class Outcome : std::uint8_t {
   blocked, storageFault, moistureBlocked, startRefused, started
 };
