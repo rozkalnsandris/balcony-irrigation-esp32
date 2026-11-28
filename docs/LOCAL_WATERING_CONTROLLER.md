@@ -1,56 +1,83 @@
 # Simplified local watering candidate (#79)
 
-Source design and native admission policy only. No installed firmware, MQTT
-subscription, HA configuration, device or physical behavior changes. The old
-HA bounded reference stays inhibited; #75 and #2 remain open.
+Build-only firmware candidate integration. No installed firmware, HA
+configuration, device or physical behavior changes. Candidate starts are
+hard-inhibited in source. The old HA reference stays inhibited; #75 and #2
+remain open.
 
 ## One owner for each decision
 
-HA handles the schedule (11:00 Europe/Berlin), current weather/frost checks
-and Telegram. It sends one non-retained request, never repeats ON and does
-not evaluate retained moisture as permission. ESP32 performs a fresh complete
-ten-sensor scan, owns the daily attempt marker, decides whether to start,
-enforces STOP and the existing 45-second scan-start cutoff. No extra service.
+HA handles schedule (11:00 Europe/Berlin), current weather/frost checks and
+Telegram. ESP32 performs the complete fresh ten-sensor scan, owns the daily
+attempt marker, decides whether to start and enforces STOP and the existing
+45-second scan-start cutoff. No extra service.
 
-Proposed wire: one exact `water45:<10 decimal Unix seconds>` on the existing
-HA command route, after a successful weather check. No duration argument,
-offer/ticket roundtrip or separate start. Existing OFF/STOP remains
-independent. Timestamp is freshness evidence, not authentication. Only the
-reviewed sole publisher may send this request; no retained messages, no
-automatic retransmission by HA and no legacy or alternate start bypass.
-Existing telemetry may report software state; no missing response authorizes
-another request. The current firmware does not implement this wire.
+Candidate wire: one exact `water45:<10 decimal Unix seconds>` on the existing
+HA command route, non-retained, after a successful weather check. No duration
+argument, offer/ticket roundtrip or separate start. The old ticket/offer/start
+wire is no longer accepted in this candidate. Legacy/default/OTA environments
+remain unchanged. Existing OFF/STOP is independent.
 
-## Native policy increment
+Timestamp is freshness evidence, not authentication. Require the reviewed
+sole publisher; no automatic retransmission by HA and no alternate start
+bypass. Existing telemetry describes software state, not physical feedback.
+No missing response authorizes another attempt.
 
-`include/local_watering_policy.h` parses the exact request and runs a
-single admission sequence: verify clock/readiness/queue age/STOP epoch,
-reserve the day durably and read it back, collect the fresh ordered scan,
-apply the existing moisture thresholds and request the guarded start once.
-A wet, canceled, failed or refused attempt consumes its day if reservation
-was completed. M blocks, up to two U count as wet, at least two D and
-W+U<8 (at least three D for ten samples). No policy relaxation.
+## Integrated admission
 
-The pure code is exercised by `test/test_local_watering/test_main.cpp` in
-the existing native test suite. Test doubles are not a real clock, NVS or
-hardware cutoff. The policy is deliberately not called by main.cpp yet.
+Verify clock/readiness/queue age/STOP epoch; reserve the local day and read
+it back; collect fresh ordered samples; apply existing moisture thresholds;
+request a guarded start once. A wet, canceled, failed or refused attempt
+consumes the day if reservation completed. M blocks, up to two U count as
+wet, at least two D and W+U<8 (at least three D for ten samples). No policy
+relaxation. Existing GPTimer and private single-use permit are reused; the
+permit never travels over MQTT.
 
-## Integration and release
+The candidate registers the SNTP notification callback before configuring
+CET/CEST. The callback signals a synchronization event; the loop compares
+observed wall time with monotonic uptime and refuses observed rollback or
+large jumps. A recent observed sync is required. Day boundaries use local
+midnight and the next local midnight, including 23/25-hour DST days. This
+does not authenticate time, bound all unsampled jumps or prove actual sync
+latency. Every reboot blocks the first verified local day, conservatively
+covering reset before a STOP marker or reservation can be committed.
 
-Use the existing scan and GPTimer guard, not another timer or protocol.
-The adapter must prove synchronized Europe/Berlin clock, detect rollback,
-supply ordered local-day and DST boundaries, enforce a durable monotonic
-day reservation/readback (including restart and STOP inhibition), and
-never initialize absent/corrupt state from a request. An explicit bootstrap
-must block the current day. A STOP while pending must cancel it and prevent
-delayed first delivery; a storage/clock error must inhibit starts, not
-silently allow a retry. The final guard rechecks request freshness, day,
-epoch, readiness and remaining scan-start budget immediately before ON.
-GPIO OFF, cutoff and STOP behavior must remain intact. Only after real
-adapter review and candidate build evidence can this replace the old
-build-only protocol. Legacy environments remain unchanged.
+NVS namespace `localwatering`, u32 key `blockedday`: read an existing
+record, require a monotonic day increase, commit and reopen for readback.
+Missing, invalid or failed state inhibits; no request initializes or erases
+the store. The day key is tm_year * 366 + tm_yday + 1; it is ordered rather
+than a Unix day number. Bootstrap is not implemented or authorized. A
+successful readback is not a power-loss experiment.
 
-Do not weaken #75/#2, the independent cutoff or HA #1561 hard inhibits.
-Physical evidence, isolated tests, sensor calibration, exclusive publisher
-and scheduler migration, and separate owner release authority are still
-necessary. This is not a deploy-ready candidate or approval to flash.
+STOP forces GPIO OFF in the existing callback, latches an inhibit until
+reset and attempts the current-day marker write in the main task if the
+clock and store allow it. Reset does not permit another attempt that day.
+The final guard checks request/day/epoch/readiness, the reserved day and
+the original scan-start budget; the 1-second wall-time and 100 ms queue
+slack are conservative. The existing hardware guard remains unchanged.
+
+## Release boundary
+
+`kLocalReleaseApproved = false` prevents candidate pre-start notice and
+GPIO ON. An isolated, correctly provisioned build-only candidate can still
+exercise admission, scanning and NVS writes; it is not an approved image
+for a production device. Do not flash it or send live MQTT requests.
+The native tests cover policy and synthetic adapter inputs, not actual
+SNTP, NVS persistence, reset behavior or physical cutoff.
+
+Before release: review clock callback integration with pinned Arduino,
+NVS bootstrap and power-loss/STOP behavior, exact artifact and updated
+isolated test matrix for local requests, verified independent physical
+cutoff, sensor calibration, publisher exclusivity and HA migration. The
+historical #75 bench matrix describes the old wire and must be revised
+before any powered test. Do not weaken #75/#2 or HA #1561 hard inhibits.
+Separate owner release/LIVE authorization remains necessary.
+
+## Manufacturer references
+
+- ESP-IDF 5.5.5 system time, SNTP notification API and timezone handling:
+  https://docs.espressif.com/projects/esp-idf/en/v5.5.5/esp32/api-reference/system/system_time.html
+- ESP-IDF 5.5.5 NVS namespace/read/commit/error/power-loss semantics:
+  https://docs.espressif.com/projects/esp-idf/en/v5.5.5/esp32/api-reference/storage/nvs_flash.html
+
+These references support the API choices, not verified device behavior.

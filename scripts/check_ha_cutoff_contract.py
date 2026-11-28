@@ -20,7 +20,7 @@ def source_contract():
         "uint32_t extendPump", 1)[0]
     order = ["boundedCutoff.sampleCount", "uint32_t now = millis()",
              "boundedGate.remainingMs(now)", "boundedCutoff.arm(",
-             "boundedGate.claimFresh(millis())", "boundedCutoff.start()",
+             "boundedGate.claimFresh(millis())", "localStartCurrent()", "boundedCutoff.start()",
              "pumpRunning = true"]
     pos = -1
     for item in order:
@@ -37,8 +37,25 @@ def source_contract():
         block = source.split(a, 1)[1].split(z, 1)[0]
         require("pumpRelayOff();" in block, a + " lacks synchronized OFF")
     require("if (!boundedCutoff.ready()) return;" in source,
-            "unavailable cutoff must inhibit offer")
-    require("if (!boundedCutoff.running())" in source, "ON ACK must check latch")
+            "unavailable cutoff must inhibit local request")
+    require("if (!boundedCutoff.running())" in source, "start result must check latch")
+    require("constexpr bool kLocalReleaseApproved = false;" in source,
+            "local candidate must remain hard-inhibited")
+    require("!boundedCutoff.ready() || !localStartCurrent()" in start,
+            "local guard must precede pre-start network work")
+    require("local_watering::run(request, adapter)" in source and
+            "local_watering::decode(true, metadata.retained" in source,
+            "local request must use strict decoder and admission")
+    require("ha_bounded_watering::decode(" not in source and
+            "publishBoundedReply" not in source and "T_HA45_REPLY" not in source,
+            "old distributed start path must be absent")
+    require("localStopInhibited = true;" in source and
+            "persistLocalStop();" in source, "local STOP inhibition missing")
+    local_runtime = Path("include/local_watering_runtime.h").read_text(encoding="utf-8")
+    require("NVS_READONLY" in local_runtime and "nvs_commit" in local_runtime and
+            "bootDayBlocked" in local_runtime and
+            "esp_sntp_set_time_sync_notification_cb" in local_runtime,
+            "local clock or durable reservation contract missing")
     require("if (!kCacheSafeSdk) return false;" in runtime, "SDK fail-closed gate absent")
     require("alarm.flags.auto_reload_on_alarm = false;" in runtime, "not a one-shot")
     require("count > armedFromCount_" in runtime, "counter progression not checked")
