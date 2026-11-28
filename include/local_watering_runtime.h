@@ -25,10 +25,12 @@ class Clock {
   bool read(Snapshot& s) {
     s.clockVerified = false;
     if (fault_) return false;
-    const bool synced = syncEvent_.exchange(false);
+    const uint32_t event = syncEvent_.exchange(0U);
+    const bool synced = event != 0U;
     if (!anchored_ && !synced) return false;
     timeval tv{};
     const int64_t mono = esp_timer_get_time();
+    if (synced && !syncEventFresh(event, mono)) return fail();
     if (gettimeofday(&tv, nullptr) != 0 || tv.tv_sec < static_cast<time_t>(kEarliestUnix) ||
         tv.tv_sec > 9999999999LL || tv.tv_usec < 0 || tv.tv_usec >= 1000000 ||
         mono < 0) return fail();
@@ -38,12 +40,14 @@ class Clock {
       if (mono < lastMono_ || wall < lastWall_ ||
           wall < expected - 2000000LL || wall > expected + 2000000LL)
         return fail();
-      if (!synced && mono - anchorMono_ > 7200000000LL) return false;
+      if (!synced && mono - lastSyncMono_ > 7200000000LL) return false;
     }
     if (synced) {
       anchored_ = true;
       anchorWall_ = wall;
       anchorMono_ = mono;
+      // Use callback time (rounded down), not consumption time, for age.
+      lastSyncMono_ = syncEventFloor(event);
     }
     lastMono_ = mono;
     lastWall_ = wall;
@@ -77,11 +81,14 @@ class Clock {
   }
 
  private:
-  static void onSync(timeval*) { syncEvent_.store(true); }
-  inline static std::atomic<bool> syncEvent_{false};
+  static void onSync(timeval*) {
+    syncEvent_.store(syncEventTick(esp_timer_get_time()));
+  }
+  inline static std::atomic<uint32_t> syncEvent_{0U};
   bool fail() { fault_ = true; return false; }
   bool fault_ = false, anchored_ = false;
-  int64_t anchorWall_ = 0, anchorMono_ = 0, lastWall_ = 0, lastMono_ = 0;
+  int64_t anchorWall_ = 0, anchorMono_ = 0, lastSyncMono_ = 0;
+  int64_t lastWall_ = 0, lastMono_ = 0;
   uint32_t bootDay_ = 0, lastDay_ = 0;
 };
 
