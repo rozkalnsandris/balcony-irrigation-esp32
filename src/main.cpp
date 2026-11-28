@@ -21,7 +21,7 @@
 #include "ha_bounded_watering_policy.h"
 #include "ha_fresh_offer_policy.h"
 #include "ha_cutoff_runtime.h"
-#include "esp_random.h"
+#include "local_watering_runtime.h"
 #include "sensor_enable_policy.h"
 
 #ifndef FIRMWARE_GIT_REV
@@ -43,7 +43,6 @@ constexpr char MQTT_CLIENT_ID_BASE[] = "balkons_esp32";
 constexpr char T_STATUS[]   = "balkons/status";
 constexpr char T_PUMP_CMD[] = "balkons/sukna/komanda";
 constexpr char T_PUMP_ST[]  = "balkons/sukna/stends";
-constexpr char T_HA45_REPLY[] = "balkons/ha45/reply";
 constexpr char T_LOG[]      = "balkons/log";
 constexpr char T_CMD[]      = "balkons/cmd";
 constexpr char T_OUT[]      = "balkons/telegram_out";
@@ -204,10 +203,20 @@ void pumpRelayOff() {
 #endif
 }
 ha_bounded_watering::TicketGate boundedGate;
-ha_bounded_watering::RecentRequests boundedRecentRequests;
-char boundedActiveToken[ha_bounded_watering::kTokenChars + 1U] = {};
-uint32_t boundedBootNonce[2] = {};
-uint32_t boundedTicketSequence = 0U;
+#if BALCONY_HA_BOUNDED_PROTOCOL
+// Build-only. This literal release inhibit requires a separately reviewed
+// source change; it is not a runtime helper, command or compiler option.
+constexpr bool kLocalReleaseApproved = false;
+local_watering::Clock localClock;
+local_watering::DayStore localDays;
+bool localStopInhibited = false;
+uint32_t localSequence = 0U;
+struct LocalStartContext {
+  local_watering::Request request;
+  local_watering::Snapshot checked;
+};
+const LocalStartContext* localStartContext = nullptr;
+#endif
 
 // Absolūtais viena laistīšanas seansa sākums.
 uint32_t pumpSessionStartMs = 0;
@@ -715,16 +724,37 @@ bool boundedNetworkReady() {
          !mqtt.trackedPublishBusy();
 }
 
-// Queue only, never call a nested MQTT loop while the relay is energized.
-bool publishBoundedReply(const char* reply) {
-  return mqttSessionReady() && mqtt.isConnected() &&
-         mqtt_runtime_policy::canQueueBestEffort(mqtt.queueSize()) &&
-         mqtt.publishMessage(T_HA45_REPLY, reply, 0U, false);
+#if BALCONY_HA_BOUNDED_PROTOCOL
+local_watering::Snapshot localSnapshot() {
+  local_watering::Snapshot s;
+  localClock.read(s);
+  s.millis = millis();
+  s.epoch = pumpStopEpoch;
+  s.readyAndOff = !pumpRunning && digitalRead(RELAY_PIN) == RELAY_OFF &&
+                  boundedNetworkReady();
+  s.stopInhibited = localStopInhibited || localClock.bootDayBlocked(s.day);
+  return s;
 }
+
+bool localStartCurrent() {
+  return kLocalReleaseApproved && localStartContext != nullptr &&
+         local_watering::finalFresh(localStartContext->request,
+                                    localStartContext->checked, localSnapshot());
+}
+
+// Called in the main task only, after the urgent callback forced GPIO OFF.
+// The boot-day inhibit also covers reset before this durable write.
+void persistLocalStop() {
+  local_watering::Snapshot s;
+  if (!localClock.read(s)) return;
+  const auto day = localDays.read();
+  if (local_watering::mayReserve(day, s.day)) localDays.reserve(s.day);
+}
+#endif
 
 bool startPump(uint32_t seconds) {
 #if BALCONY_HA_BOUNDED_PROTOCOL
-  if (!boundedCutoff.ready()) return false;
+  if (!boundedCutoff.ready() || !localStartCurrent()) return false;
 #endif
   if (ha_bounded_watering::kEnabled &&
       (seconds != ha_bounded_watering::kCycleSeconds ||
@@ -814,13 +844,11 @@ bool startPump(uint32_t seconds) {
   if (plannedMs == 0U || !boundedNetworkReady() ||
       !boundedCutoff.arm(cutoffCount, plannedMs, now) ||
       !boundedGate.claimFresh(millis()) || !boundedNetworkReady() ||
-      !boundedCutoff.start()) {
+      !localStartCurrent() || !boundedCutoff.start()) {
     boundedCutoff.off();
     boundedGate.invalidate();
     return false;
   }
-  std::memcpy(boundedActiveToken, boundedGate.token(),
-              sizeof(boundedActiveToken));
   boundedGate.invalidate();
 #else
   digitalWrite(
@@ -914,12 +942,9 @@ void stopPump(
 
   rtcPumpWasRunning = false;
 
-  char completedToken[sizeof(boundedActiveToken)] = {};
   if (ha_bounded_watering::kEnabled) {
     boundedGate.invalidate();
     ++pumpStopEpoch;
-    std::memcpy(completedToken, boundedActiveToken, sizeof(completedToken));
-    boundedActiveToken[0] = '\0';
   }
 
   logEvent(
@@ -928,12 +953,6 @@ void stopPump(
   );
 
   publishPumpStatus();
-  if (ha_bounded_watering::kEnabled && completedToken[0] != '\0') {
-    char reply[32] = {};
-    snprintf(reply, sizeof(reply), "off:%s", completedToken);
-    // Loss of this best-effort receipt is ambiguous to HA, not permission to retry.
-    publishBoundedReply(reply);
-  }
 }
 
 void servicePump() {
@@ -1011,6 +1030,9 @@ void requestUrgentPumpStop(bool fromHA) {
 
   pumpStopEpoch++;
   if (ha_bounded_watering::kEnabled) boundedGate.invalidate();
+#if BALCONY_HA_BOUNDED_PROTOCOL
+  localStopInhibited = true;
+#endif
   urgentPumpStopPending = true;
   urgentPumpStopFromHA = fromHA;
 }
@@ -1025,6 +1047,9 @@ void serviceUrgentPumpStop() {
 
   urgentPumpStopPending = false;
   urgentPumpStopFromHA = false;
+#if BALCONY_HA_BOUNDED_PROTOCOL
+  persistLocalStop();
+#endif
 
   if (pumpRunning) {
 
@@ -1076,7 +1101,9 @@ void forcePumpOffForOtaSafety() {
   pumpStopEpoch++;
   if (ha_bounded_watering::kEnabled) {
     boundedGate.invalidate();
-    boundedActiveToken[0] = '\0';
+#if BALCONY_HA_BOUNDED_PROTOCOL
+    localStopInhibited = true;
+#endif
   }
   pumpRunning = false;
   pumpPlannedDurationMs = 0;
@@ -1183,6 +1210,9 @@ void setupTimeOnce() {
   // configTime(0, 0, ...) pārraksta TZ uz UTC.
   // Izmantojam configTzTime(), lai CET/CEST pārejas noteikumus
   // piemērotu arī pēc SNTP inicializācijas.
+#if BALCONY_HA_BOUNDED_PROTOCOL
+  localClock.registerSyncCallback();
+#endif
   configTzTime(
     TZ_INFO,
     NTP_SERVER_1,
@@ -1989,9 +2019,10 @@ void mqttMessageHandler(
   }
 
   if (ha_bounded_watering::kEnabled) {
+    local_watering::Request decoded;
     if (fromHA && (originalLength != length ||
-        ha_bounded_watering::decode(true, metadata.retained, command, length) ==
-            ha_bounded_watering::Kind::invalid)) return;
+        !local_watering::decode(true, metadata.retained, command, length,
+                                millis(), pumpStopEpoch, decoded))) return;
     if (!fromHA && command_safety::isPumpStartCommand(false, command)) return;
   }
   String message(command);
@@ -2881,69 +2912,59 @@ bool collectFreshOfferScan(ha_fresh_offer::Scan& scan, uint32_t started,
 void processBoundedCommand(const PendingCommand& item) {
 #if BALCONY_HA_BOUNDED_PROTOCOL
   if (!boundedCutoff.ready()) return;
-#endif
-  using namespace ha_bounded_watering;
-  if (!queueFresh(millis(), item.receivedAt, item.stopEpoch, pumpStopEpoch) ||
-      pumpRunning || !boundedNetworkReady()) return;
-  const char* payload = item.payload.c_str();
-  const Kind kind = decode(item.fromHA, false, payload, item.payload.length());
-  if (kind == Kind::ticket) {
-    // Ignore recent duplicate requests before touching any existing ticket.
-    // Remember the ID even if this scan fails or is canceled by STOP.
-    if (!boundedRecentRequests.admit(payload + 9U)) return;
-    // Revoke any preceding offer before measurement, even on scan failure.
-    boundedGate.invalidate();
-    const uint32_t scanStarted = millis();
-    const uint32_t scanEpoch = pumpStopEpoch;
-    ha_fresh_offer::Scan scan;
-    if (!ha_fresh_offer::exactHex(FIRMWARE_GIT_REV,
-                                 ha_fresh_offer::kFirmwareChars) ||
-        !collectFreshOfferScan(scan, scanStarted, scanEpoch)) return;
-    // Wi-Fi is active: ESP32 hardware RNG has its RF entropy source.
-    // A per-boot 64-bit nonce + nonwrapping counter prevents within-boot reuse.
-    if (boundedTicketSequence == 0U) {
-      esp_fill_random(boundedBootNonce, sizeof(boundedBootNonce));
-      if (boundedBootNonce[0] == 0U && boundedBootNonce[1] == 0U) return;
+  if (!ha_fresh_offer::exactHex(FIRMWARE_GIT_REV,
+                                ha_fresh_offer::kFirmwareChars)) return;
+  local_watering::Request request;
+  if (!local_watering::decode(item.fromHA, false, item.payload.c_str(),
+                              item.payload.length(), item.receivedAt,
+                              item.stopEpoch, request)) return;
+  struct Adapter {
+    local_watering::Snapshot snapshot() { return localSnapshot(); }
+    local_watering::DayRecord readDay() { return localDays.read(); }
+    bool reserveDay(uint32_t day) { return localDays.reserve(day); }
+    bool scanFresh(ha_fresh_offer::Scan& scan, uint32_t started, uint32_t epoch) {
+      return collectFreshOfferScan(scan, started, epoch);
     }
-    if (boundedTicketSequence == UINT32_MAX) return;
-    ++boundedTicketSequence;
-    char token[kTokenChars + 1U] = {};
-    snprintf(token, sizeof(token), "%08lx%08lx%08lx",
-             static_cast<unsigned long>(boundedBootNonce[0]),
-             static_cast<unsigned long>(boundedBootNonce[1]),
-             static_cast<unsigned long>(boundedTicketSequence));
-    char reply[ha_fresh_offer::kOfferChars + 1U] = {};
-    if (!ha_fresh_offer::formatOffer(reply, sizeof(reply), payload + 9U,
-                                    token, FIRMWARE_GIT_REV, scan) ||
-        !freshOfferScanCurrent(scanStarted, scanEpoch) ||
-        !queueFresh(millis(), item.receivedAt, item.stopEpoch, pumpStopEpoch)) return;
-    // Both ticket TTL and cycle budget include the age of the oldest sample.
-    if (!boundedGate.issue(token, scanStarted)) return;
-    if (!publishBoundedReply(reply)) boundedGate.invalidate();
-    return;
-  }
-  if (kind != Kind::start || !boundedGate.claim(payload + 8U, millis())) return;
-  const bool started = startPump(kCycleSeconds);
-  boundedGate.invalidate();
-  if (!started) {
-    // A pre-relay software ON may have been published; reconcile OFF if possible.
-    if (!pumpRunning) publishPumpStatus();
-    return;
-  }
-  serviceUrgentPumpStop();
-  servicePump();
-  if (!pumpRunning || urgentPumpStopPending) return;
-#if BALCONY_HA_BOUNDED_PROTOCOL
-  if (!boundedCutoff.running()) {
-    servicePump();
-    return;
-  }
+    bool startGuarded(const local_watering::Request& request,
+                      const local_watering::Snapshot& checked, uint32_t started) {
+      // No release authority in this revision. No pre-start status/notice
+      // or GPIO ON when inhibited.
+      if (!kLocalReleaseApproved || localSequence == UINT32_MAX ||
+          !local_watering::finalFresh(request, checked, localSnapshot()))
+        return false;
+      const auto record = localDays.read();
+      if (!record.verified || record.lastBlockedDay != checked.day) return false;
+      // Reuse the existing private one-shot permit to preserve the tested
+      // cutoff path. This token never leaves the device and is not MQTT input.
+      char permit[ha_bounded_watering::kTokenChars + 1U] = {};
+      snprintf(permit, sizeof(permit), "%016llx%08lx", 0ULL,
+               static_cast<unsigned long>(++localSequence));
+      boundedGate.invalidate();
+      if (!boundedGate.issue(permit, started) ||
+          !boundedGate.claim(permit, millis())) return false;
+      const LocalStartContext context{request, checked};
+      localStartContext = &context;
+      const bool startedPump = startPump(ha_bounded_watering::kCycleSeconds);
+      localStartContext = nullptr;
+      boundedGate.invalidate();
+      if (!startedPump) {
+        if (!pumpRunning) publishPumpStatus();
+        return false;
+      }
+      serviceUrgentPumpStop();
+      servicePump();
+      if (!boundedCutoff.running()) {
+        servicePump();
+        return false;
+      }
+      return pumpRunning && !urgentPumpStopPending;
+    }
+  } adapter;
+  const auto result = local_watering::run(request, adapter);
+  Serial.printf("LOCAL_WATERING_OUTCOME=%u\n", static_cast<unsigned>(result));
+#else
+  (void)item;
 #endif
-  char reply[32] = {};
-  snprintf(reply, sizeof(reply), "on:%s", boundedActiveToken);
-  if (!publishBoundedReply(reply)) {
-    stopPump("bounded start acknowledgement enqueue failed");
-  }
 }
 
 void processCommandQueue() {
@@ -3232,6 +3253,12 @@ void loop() {
   // MQTT komandas
   // ----------------------------------------------------------
 
+#if BALCONY_HA_BOUNDED_PROTOCOL
+  // Observe the synchronized clock even when no request is pending. The
+  // first verified local day after every reboot remains blocked.
+  local_watering::Snapshot clockObservation;
+  localClock.read(clockObservation);
+#endif
   processCommandQueue();
 
   // Komanda varēja ieslēgt vai izslēgt sūkni.
