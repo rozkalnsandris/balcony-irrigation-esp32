@@ -2,8 +2,9 @@
 
 Build-only firmware candidate integration. No installed firmware, HA
 configuration, device or physical behavior changes. Candidate starts are
-hard-inhibited in source. The old HA reference stays inhibited; #75 and #2
-remain open.
+hard-inhibited in source. The matching HA reference (RPi5_main PR #1566,
+merged source `119c5e1f072f9a49bbee645a87e6ee20a6c51bd6`) retains all five
+hard inhibits; #75 and #2 remain open.
 
 ## One owner for each decision
 
@@ -69,8 +70,10 @@ Before release: review clock callback integration with pinned Arduino,
 NVS bootstrap and power-loss/STOP behavior, exact artifact and updated
 isolated test matrix for local requests, verified independent physical
 cutoff, sensor calibration, publisher exclusivity and HA migration. The
-historical #75 bench matrix describes the old wire and must be revised
-before any powered test. Do not weaken #75/#2 or HA #1561 hard inhibits.
+updated #75 plan in `docs/HA_CUTOFF_BENCH_PREFLIGHT.md` separates inhibited
+admission/persistence tests (phase A) from a future separately reviewed
+hardware guard dummy-load artifact (phase B). Neither is authorized or run.
+Do not weaken #75/#2 or HA #1566 hard inhibits.
 Separate owner release/LIVE authorization remains necessary.
 
 ## Manufacturer references

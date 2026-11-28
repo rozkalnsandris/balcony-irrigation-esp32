@@ -4,6 +4,8 @@ SOURCE-ONLY plan. No test execution, flash, broker publish, wiring change, HA ch
 
 ## Evidence baseline and remaining gap
 
+Current protocol binding: ESP32 PR #81 merged at `98538aef63b2da14e3f0e90efb75f5c64c2d1f7e` (exact PR-head firmware CI and policy checks passed); RPi5_main PR #1566 merged at `119c5e1f072f9a49bbee645a87e6ee20a6c51bd6` (exact PR-head Validate and policy checks passed). See `docs/LOCAL_WATERING_CONTROLLER.md`. The single non-retained `water45:<10 decimal Unix seconds>` request supersedes the historical ticket/offer/start wire; HA uses QoS0, firmware owns moisture and the durable day marker. Both sources are inhibited. These are source bindings, not installed-state or exact future bench-artifact evidence.
+
 At main `f8d7c54694a22c77bfeb93c3714d65e28c648a74`, PR #77 merged, exact-main firmware CI run 45569724050 and policy run 45569724384 passed. Job 139053208149 reports the rebuilt cache-safe SDK and selected ISR helpers in IRAM, guard in DRAM; ELF SHA256 `8678f15dddf20af1b19d8d2d49dbed9ccb72b4ef7c498d5cd31531b02e4badbc`. This is a historical build-only receipt, not a downloadable or deploy-approved image. Revalidate the actual future bench revision/artifact.
 
 Focused disassembly: callback writes GPIO26 OFF and returns false; driver calls HAL counter capture and critical-section helpers, then the registered callback. FreeRTOS critical sections call esp_cpu_compare_and_set, use ROM _xtos_set_intlevel and internal nesting state; assertion paths reference Flash rodata and __assert_func. HAL capture waits for peripheral completion; spinlock acquisition can wait. Selected placement does not prove every path or bounded worst-case IRQ latency. Do not disable assertions or alter SDK safety options to manufacture a pass. A future exact-artifact review must resolve interrupt dispatch, indirect targets, literal/data paths, and classify abnormal paths as controller faults covered by independent protection, not normal cache-safe proof.
@@ -18,19 +20,38 @@ Focused disassembly: callback writes GPIO26 OFF and returns false; driver calls 
 
 ## 2. Bench acceptance matrix (plan only; NOT RUN)
 
-Measure independently of ESP32 logs. Capture active-low GPIO26 edges with a calibrated timebase, starting before reset; record raw traces, uncertainties, exact run ID, firmware digest and observed outcomes. Use test-only protocol traffic, synthetic sensor fixtures and bounded attempts. Any ambiguous or failed test ends the authorized batch: remove bench power by the agreed physical disconnect, preserve evidence, no automated repeat/reflash.
+Two separate phases, neither authorized by this document:
 
-| Case | Required observation |
+- **A: unmodified inhibited candidate.** `kLocalReleaseApproved = false` prevents GPIO ON and pre-start notice. Every case must have zero ON pulses; positive admission can at most reach a refused start after durable reservation and scan. A zero-pulse trace alone cannot distinguish a correct rejection from an unreachable path. Use independently reviewed read-only observation or a separately reviewed diagnostic harness to distinguish the relevant branch. Do not infer timer cutoff from an inhibited run.
+- **B: future guarded-start dummy-load artifact.** Not available or authorized. Requires a separate reviewed bench-only source/build outcome, exact artifact, independent dummy-load cutoff and isolation evidence before any powered test. Never change the release literal in the current candidate or use an ordinary production image as a shortcut. Positive ON/cutoff results from a diagnostic build are not equivalent to the unmodified candidate.
+
+### A — local admission and persistence
+
+Before any powered work, review clock/Arduino callback integration and a bounded, separate NVS bootstrap/observation procedure. The current source cannot initialize a missing record. No arbitrary flash erase, time manipulation, seed or fault injection is authorized. Where fixtures require those operations, mark NOT_RUN until separately reviewed and authorized. Use synthetic native tests first; never bypass the first verified boot-day inhibit to accelerate a real test.
+
+| Case | Required observation (all GPIO OFF) |
 | --- | --- |
-| Boot/reset, loss/restoration of bench power | No unintended low/ON pulse; reset itself cannot grant admission. Test without motor or production relay. |
-| Normal fresh request and start | Exactly one low interval; high by scan-start deadline. No legacy ON/extension accepted. |
-| Expired, duplicate, malformed or canceled admission; alarm before start | No low pulse. Repeated requests do not extend a started interval. |
-| STOP before/during ON and repeated STOP | OFF, no late ON; old alarm/callback reconciled before new admission. |
-| Network loss, delayed/lost reply, application-loop stall near deadline | No extension; observe GPIO cutoff even with application task stalled if interrupts remain operational. Distinguish ordinary cooperative OFF from timer-driven OFF. |
-| Flash-cache-disabled interval across timer deadline | Observe OFF during the independently evidenced cache-disabled interval; no Flash-dependent logging used as proof. Use only a separately reviewed isolated test mechanism; a normal short run is not this test. |
-| Interrupt masking/core halt/reset or driver uncertainty | Do not claim GPTimer protects against these; verify separately independent cutoff on dummy load. No intentional controller fault on installed irrigation equipment. |
+| Boot, reset, power cycle, first verified local day | No unintended pulse; unsynchronized clock and first verified local day block admission, including reset after an interrupted reservation or STOP. |
+| Clock and calendar | No sync, invalid clock, observed rollback/jump, stale sync (>2 h without a new observed event), wrong local day, midnight and 23/25 h DST boundaries: reject invalid windows. Valid next day only with verified time, eligible durable marker and no STOP latch. Delayed callback and unsampled jumps remain separate limitations. |
+| Request format and freshness | Existing HA command route only; exact 18 bytes and decimal timestamp, non-retained; reject legacy ON/ticket/start, wrong topic, retained, malformed, future, previous-day and age >=5 s (integer seconds), queue age >=5 s and obsolete STOP epoch. Final start eligibility additionally requires age <4 s and queue age <4.9 s. No retry/extension. Timestamp is not authentication. |
+| NVS reservation | Missing namespace/key, wrong type, zero, future/same day, observed decreasing value, read/write/commit/readback failure: no start. On an eligible day, reserve and read back before scan, consume day even if wet, scan fails or start refused. Repeated same-day request cannot reserve again. Verify power-loss/reset boundaries without assuming successful API return proves durability. |
+| Fresh scan | Ten channels in order 1,3,4,5,6,7,8,9,10,12, complete in <2 s; M blocks; <=2 U counted wet, >=2 D and W+U<8 (at least three D). Include incomplete scan, invalid category, two vs three D and two vs three U. Retained HA moisture is not an admission input. |
+| Cancellation / connectivity | STOP before request arrival, during reservation, scan and immediately before final guard; delayed first delivery and duplicates after STOP; disconnect/reconnect and stale queued request. Verify no late ON, STOP latch until reset, attempted day persistence when permitted, boot-day inhibit after reset. No assumption that a lost STOP reached the ESP32. |
+| Positive admission path with hard inhibit | On an eligible later day with known valid store/clock and qualifying fresh scan, reservation and scan can complete; start is refused by release gate. No pre-start notice or GPIO low. Missing observation means UNKNOWN, not PASS. |
 
-For normal and loop-stall/cache tests, correlate the scan-start reference, actual timer deadline, GPIO edge and ACK observations. If exact scan-start/alarm instrumentation is unavailable, report only measured GPIO low duration; do not infer scan-start deadline or ISR latency. A trace of OFF at the ordinary cooperative timeout cannot by itself prove the independent interrupt path. Require worst observed time plus measurement uncertainty within the applicable bound, and retain the distinction between finite sample testing and a documented worst-case guarantee. Record failure/reset traces, not just successes.
+### B — future hardware guard and cutoff
+
+| Case | Required observation (isolated dummy load only) |
+| --- | --- |
+| Boot/reset and power loss/restoration | No unintended low/ON pulse; reset itself cannot grant admission. |
+| One eligible fresh local request | Exactly one low interval, high by original scan-start deadline; no second ON or extension from duplicate/legacy command. |
+| Final admission expiry, arm failure or alarm before ON | No low pulse; no late ON after cancellation; old alarm/callback reconciled before another eligible day. |
+| STOP before/during ON; repeated STOP | OFF without late ON; observe epoch, day persistence and reset boundary separately. |
+| Network loss, application-loop stall near deadline | No extension; observe GPIO cutoff even while application task is stalled if interrupts remain operational. Distinguish cooperative OFF from timer-driven OFF. |
+| Flash-cache-disabled interval across deadline | Observe OFF during independently evidenced cache-disabled interval; no Flash-dependent logging used as proof. Separately reviewed isolated mechanism only. |
+| Interrupt masking/core halt/reset or driver uncertainty | GPTimer cannot establish protection here; verify separate independent cutoff on dummy load. |
+
+Measure independently of logs. Capture active-low GPIO26 before reset, actual scan-start reference, timer deadline, edge, instrument uncertainty and exact artifact. Software telemetry is not physical feedback; no wire ACK exists in this protocol. Without independent scan-start/alarm observation report only measured GPIO low duration, not scan-start deadline or ISR latency. A cooperative OFF trace cannot prove interrupt cutoff. Require observed maximum plus measurement uncertainty within the applicable bound; finite samples are not a worst-case guarantee. Preserve failures and ambiguous traces. Any failure/ambiguity ends the authorized batch under its reviewed physical power-disconnect procedure; no automatic repeat/reflash. Do not execute either phase on production irrigation equipment.
 
 ## 3. Independent physical cutoff — selection requirements, no chosen hardware
 
@@ -42,16 +63,16 @@ Before choosing a timer or switching element, record the actual motor/supply vol
 
 Timing acceptance must include maximum positive timing error over the full selected range, supply/temperature tolerance, trigger and switching/release delays, residual motor energy/flow as applicable, and measurement uncertainty. For a 45 s physical ON-duration bound, the sum of nominal interval and all worst-case positive delays/errors must be <= 45 s. A nominal 45 s dial setting is not acceptable evidence.
 
-The candidate's software deadline is stricter in origin: 45 s from scan start, with a 10 s ticket TTL and provisional 1 s margin. A separate timer started at physical ON does not automatically enforce the scan-start deadline. If the physical requirement also covers scan-start timing, either independently anchor the cutoff at/before scan start, or subtract a proven maximum scan-to-ON delay (including clock error) from the external budget. Nominally that leaves at most 35 s before further tolerance/latency deductions; do not treat 35 s as an approved setting or silently change watering duration. Owner must review the resulting duration/independent rearm tradeoff after actual ratings and timing evidence.
+The candidate's software deadline is stricter in origin: 45 s from scan start, with a private single-use permit and provisional 1 s margin; the old network ticket is gone. A separate timer started at physical ON does not automatically enforce the scan-start deadline. If the physical requirement also covers scan-start timing, independently anchor the cutoff at/before scan start, or subtract a proven maximum scan-to-ON delay (including clock error) from the external budget. The request freshness windows and former 10 s ticket TTL are not a proven physical scan-to-ON maximum. No numeric timer setting is approved; preserve the 45 s requirement and establish the actual budget before selecting hardware. Owner must review the resulting duration/independent rearm tradeoff after actual ratings and timing evidence.
 
 ## 4. Release gates and evidence receipt
 
 1. #2 pump-OFF photo checklist: COM/NO/NC, motor path, suppression and current supply/relay ratings. No energized rewiring.
 2. Independent cutoff model, datasheet and reviewed topology, timing budget and reset/rearm proof; isolated dummy-load tests with held trigger, repeated input, supply loss/restoration and simulated stuck existing contact on the bench only. No live pump.
-3. Exact candidate build and isolated traces from section 2; resolve normal ISR call/data paths and explicitly account for abnormal paths. Finite trace tests alone cannot prove a universal bound.
-4. Separately review actual motor-power integration and commissioning with exact authorization, person present and physical disconnect. Until then, no production flash, HA pin change, arm enable, scheduler or MQTT/pump actuation. RPi5_main #1561 inhibits remain required.
+3. Review NVS bootstrap, clock integration and observation before phase A. Exact inhibited candidate build and phase A traces; later separately reviewed phase B artifact and traces, with normal ISR call/data paths and abnormal paths resolved. Finite trace tests alone cannot prove a universal bound.
+4. Separately review actual motor-power integration and commissioning with exact authorization, person present and physical disconnect. Until then, no production flash, HA pin change, arm enable, scheduler or MQTT/pump actuation. RPi5_main #1566 supersedes #1561 and retains all five hard inhibits.
 
-Receipt fields: source SHA, artifact hashes, board alias, isolation verified, measurement instrument/accuracy, test case, trace ID, observed maximum and uncertainty, result PASS/FAIL/NOT_RUN/UNKNOWN, physical cutoff model/rating/timing/rearm evidence, mutation receipt. Record only public-safe values. Current status: **PLAN_ONLY / BLOCKED_MISSING_PHYSICAL_AND_BENCH_EVIDENCE**. No board, instrument, cutoff part or installed state verified.
+Receipt fields: source SHA, artifact hashes, board alias, isolation verified, measurement instrument/accuracy, phase A/B, test case, expected/observed admission branch or UNKNOWN, clock/store/day/epoch evidence (sanitized), trace ID, observed maximum and uncertainty, result PASS/FAIL/NOT_RUN/UNKNOWN, physical cutoff model/rating/timing/rearm evidence, mutation receipt. Record only public-safe values. Current status: **PLAN_ONLY / BLOCKED_MISSING_PHYSICAL_AND_BENCH_EVIDENCE**. No board, instrument, cutoff part, bootstrap procedure, phase B artifact or installed state verified. No powered test run.
 
 ## References (manufacturer documentation)
 
