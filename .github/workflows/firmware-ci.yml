@@ -108,6 +108,11 @@ jobs:
       - name: Run native command-safety tests
         run: pio test -e native
 
+      - name: Verify synthetic offline bench NVS fixture
+        run: |
+          python -m pip install --disable-pip-version-check --only-binary=:all: 'esp-idf-nvs-partition-gen @ https://files.pythonhosted.org/packages/24/3c/07c00d9da7bbc239328cc1fac475c6971611ca7e0bd755a944953058fa3b/esp_idf_nvs_partition_gen-0.2.0-py3-none-any.whl#sha256=7e128c81441fa406fe55b95f29a7d901098bcffc8cc464f993fdbecd074eb9a3'
+          python scripts/build_bench_nvs_fixture.py --self-test
+
       - name: Verify pump-start notice source contract
         run: python scripts/check_pump_start_notice_contract.py
 
