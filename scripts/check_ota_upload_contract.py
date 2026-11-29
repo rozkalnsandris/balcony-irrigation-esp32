@@ -60,6 +60,33 @@ def main() -> int:
     require("3233/tcp" in readme, "firewall prerequisite not documented")
     require("ota_upload_existing.py" in readme, "canonical helper not documented")
 
+    source = (ROOT / "src/main.cpp").read_text(encoding="utf-8")
+    setup = source.split("void setup() {", 1)[1].split("void loop() {", 1)[0]
+    order = (
+        "ha_cutoff::Guard::preloadOff();",
+        "REG_WRITE(GPIO_OUT_W1TS_REG, 1UL << RELAY_PIN);",
+        "pinMode(RELAY_PIN, OUTPUT);",
+        "pumpRelayOff();",
+        "Serial.begin(",
+        "esp_ota_get_running_partition()",
+        "esp_ota_get_next_update_partition(nullptr)",
+        "next->address != running->address",
+        "otaSlotBytes = next->size;",
+    )
+    position = -1
+    for step in order:
+        position = setup.find(step, position + 1)
+        require(position >= 0, "boot OFF / OTA observation order: " + step)
+    require(setup.count("pinMode(RELAY_PIN, OUTPUT);") == 1,
+            "unexpected second relay output-mode setup")
+    require("uint32_t otaSlotBytes = 0U;" in source,
+            "unknown slot must remain zero")
+    require('"OTA slot bytes: "' in source and
+            '"Control: HA candidate inhibited' in source,
+            "status observation missing")
+    require("constexpr bool kLocalReleaseApproved = false;" in source,
+            "candidate release inhibit removed")
+
     print("OTA upload contract PASS")
     return 0
 
