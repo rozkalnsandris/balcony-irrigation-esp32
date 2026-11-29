@@ -26,6 +26,23 @@ Snapshot validSnapshot() {
 
 Request validRequest() { return {kDayStart + 100U, 1000U, 7U}; }
 
+void test_sync_event_age() {
+  TEST_ASSERT_EQUAL_UINT32(1U, syncEventTick(0));
+  TEST_ASSERT_EQUAL_UINT32(11U, syncEventTick(10999999));
+  TEST_ASSERT_EQUAL_UINT32(kInvalidSyncEvent, syncEventTick(-1));
+  TEST_ASSERT_EQUAL_UINT32(kInvalidSyncEvent, syncEventTick(
+      static_cast<std::int64_t>(UINT32_MAX - 1U) * kMicrosPerSecond));
+  const auto event = syncEventTick(10000000);
+  TEST_ASSERT_TRUE(syncEventFresh(event, 10000000));
+  TEST_ASSERT_TRUE(syncEventFresh(event, 11999999));
+  TEST_ASSERT_FALSE(syncEventFresh(event, 12000000));
+  TEST_ASSERT_FALSE(syncEventFresh(event, 9999999));
+  TEST_ASSERT_FALSE(syncEventFresh(0U, 10000000));
+  TEST_ASSERT_FALSE(syncEventFresh(kInvalidSyncEvent, 10000000));
+  TEST_ASSERT_FALSE(syncEventFresh(event, -1));
+  TEST_ASSERT_TRUE(syncEventFloor(event) == 10000000);
+}
+
 void test_exact_request() {
   Request r;
   TEST_ASSERT_TRUE(decode(true, false, kPayload, sizeof(kPayload)-1U, 1000U, 7U, r));
@@ -245,6 +262,7 @@ void test_scan_stop_and_failure_consume_day() {
 
 int main() {
   UNITY_BEGIN();
+  RUN_TEST(test_sync_event_age);
   RUN_TEST(test_exact_request);
   RUN_TEST(test_freshness_and_stop);
   RUN_TEST(test_durable_day_and_rollback);
