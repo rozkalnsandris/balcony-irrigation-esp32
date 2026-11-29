@@ -4,7 +4,7 @@ Balkona laistīšanas sistēmas source-of-truth repozitorijs. Sistēma izmanto E
 
 > **Drošība:** repozitorijā nav un nedrīkst būt Wi-Fi, MQTT, Home Assistant, Telegram vai OTA paroles/tokeni. `include/secrets.h` ir lokāls fails un ir iekļauts `.gitignore`.
 
-## Pašreizējais production baseline
+## Vēsturiskais production baseline (2026-08-16; aktuālais runtime jāpārbauda)
 
 - exact production `main`: `e34a3e02a290d5022db6d41452f4d81a6575aac6`;
 - exact-main `firmware-ci` #19 / run `31972773249`: SUCCESS;
@@ -25,7 +25,7 @@ Iepriekšējais `599abfac74b0b30fdc03e3076fda7630353812c0` bija pirmais veiksmī
 - ArduinoOTA ar paroles aizsardzību.
 - PlatformIO build iebūvē pilno Git revīziju; `/statuss` un startup logs rāda exact runtime firmware identitāti.
 - Watchdog un Wi-Fi/MQTT reconnect loģika.
-- Sūknim ir lokāls, no ārējiem servisiem neatkarīgs **180 sekunžu hard limit**.
+- Legacy firmware paredz lokālu **180 sekunžu limitu**, ko izpilda lietojumprogrammas cikls; tas nav garantēts fizisks atslēgšanas termiņš pilnīgas kontroliera atteices gadījumā.
 - Boot un OTA sākumā relejs tiek piespiests OFF.
 
 ## Ātra struktūra
@@ -95,6 +95,16 @@ Host firewall konfigurācija ir production/LIVE darbība un nav firmware build/m
 OTA mērķis ir `balkons-esp32.local`, kas atbilst firmware hostname; nav jāuztur cieti iešūta DHCP IP adrese OTA konfigurācijā.
 
 Pēc jebkura explicit owner autorizēta OTA `/statuss` laukam `Firmware:` precīzi jāsakrīt ar autorizēto `git rev-parse HEAD`; pilnais verifikācijas kontrakts ir [`docs/FIRMWARE_IDENTITY.md`](docs/FIRMWARE_IDENTITY.md).
+
+### Esošās plates OTA sagatavošana (#75)
+
+Atsevišķa ESP32 plate nav vajadzīga parastajai esošās ierīces legacy firmware OTA sagatavošanai. GPIO26 un MUX vadojums netiek mainīti. Firmware setup sākumā iestata aktīvā-low releja OFF latch pirms output mode, pirms Serial un aiztures; tas nav reset/ROM boot vai fiziskas OFF garantijas pierādījums.
+
+`/statuss` papildus rāda `OTA slot bytes:` (boot laikā nolasīta atšķirīga nākamā lietojumprogrammas nodalījuma ietilpība; 0 = nav apstiprināta) un `Control:` (legacy vai HA candidate inhibited). Vecā firmware šos laukus var nerādīt. Pirms OTA vajadzīga svaiga esošās ierīces identitāte, OFF stāvoklis, derīgs OTA ceļš un pierādījums, ka konkrētais attēls ietilpst uzstādītajā OTA nodalījumā; neizsecināt to no default.csv. Ja lauks vēl nav pieejams, nepieciešams cits pārbaudīts nodalījuma pierādījums. Pēc OTA atkārtoti verificēt identitāti, OFF, savienojumus un diagnostiku. Nemainīt partition table, bootloader vai NVS ar šo OTA plūsmu. Neuzskatīt automātisku rollback par garantētu.
+
+Esošais `esp32_ota` ceļš paliek legacy; tas neaktivizē HA 45 s kandidātu. Kandidāts joprojām ir build-only un hard-inhibited; #75/#2 fiziskās drošības un NVS prasības paliek spēkā. Atteikšanās no rezerves plates neatceļ šīs prasības. NVS testa attēlu nedrīkst ierakstīt esošajā platē. Atsevišķs autorizēts OTA uz esošo ierīci iespējams tikai pēc konkrētās legacy versijas preflight un artefakta pārbaudes; sūkņa barošanas izolācija un cilvēka klātbūtne restartēšanas laikā ir nepieciešama, ja fizisks OFF nav citādi pierādīts.
+
+Ražotāja atsauces: [ESP-IDF 5.5.5 OTA](https://docs.espressif.com/projects/esp-idf/en/v5.5.5/esp32/api-reference/system/ota.html), [NVS](https://docs.espressif.com/projects/esp-idf/en/v5.5.5/esp32/api-reference/storage/nvs_flash.html). OTA lietojumprogrammas nodalījums un NVS ir atšķirīgi; lietojumprogrammas OTA nav NVS inicializācija.
 
 ## Svarīga robeža
 
