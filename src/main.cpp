@@ -10,6 +10,9 @@
 #include "esp_system.h"
 #include "esp_timer.h"
 #include "esp_arduino_version.h"
+#include "esp_ota_ops.h"
+#include "soc/gpio_reg.h"
+#include "soc/soc.h"
 
 #include "secrets.h"
 #include "command_safety.h"
@@ -164,6 +167,8 @@ bool wifiOnline = false;
 bool wifiEverConnected = false;
 
 bool otaTransferStarted = false;
+// Boot-time observation only; zero means no distinct update slot was found.
+uint32_t otaSlotBytes = 0U;
 bool timeConfigured = false;
 
 bool pendingWiFiRestoredLog = false;
@@ -2807,6 +2812,17 @@ void processCommand(
         "\n";
 
     status +=
+        "OTA slot bytes: " +
+        String(otaSlotBytes) +
+        "\n";
+
+#if BALCONY_HA_BOUNDED_PROTOCOL
+    status += "Control: HA candidate inhibited\n";
+#else
+    status += "Control: legacy\n";
+#endif
+
+    status +=
         "Uptime: " +
         getUptimeString();
 
@@ -3056,11 +3072,17 @@ void processCommandQueue() {
 // ============================================================
 
 void setup() {
+  // Preload the active-low OFF latch before selecting output mode, also
+  // in the existing OTA environment. This covers setup, not reset/ROM boot.
+  static_assert(RELAY_PIN == 26 && RELAY_OFF == HIGH,
+                "review the ESP32 relay preload if wiring changes");
 #if BALCONY_HA_BOUNDED_PROTOCOL
   ha_cutoff::Guard::preloadOff();
+#else
+  REG_WRITE(GPIO_OUT_W1TS_REG, 1UL << RELAY_PIN);
+#endif
   pinMode(RELAY_PIN, OUTPUT);
   pumpRelayOff();
-#endif
 
   Serial.begin(
     115200
@@ -3068,16 +3090,16 @@ void setup() {
 
   delay(100);
 
-  // ----------------------------------------------------------
-  // Relejs VISPIRMS droši OFF.
-  // ----------------------------------------------------------
+  // Read the installed partition layout once, while the relay is OFF.
+  // Never substitute a build-time partition example for this observation.
+  const esp_partition_t* running = esp_ota_get_running_partition();
+  const esp_partition_t* next = esp_ota_get_next_update_partition(nullptr);
+  if (running != nullptr && next != nullptr &&
+      next->type == ESP_PARTITION_TYPE_APP &&
+      next->address != running->address) {
+    otaSlotBytes = next->size;
+  }
 
-  pinMode(
-    RELAY_PIN,
-    OUTPUT
-  );
-
-  pumpRelayOff();
 #if BALCONY_HA_BOUNDED_PROTOCOL
   if (!boundedCutoff.begin()) {
     Serial.println("HA_CUTOFF_UNAVAILABLE: candidate starts inhibited");
