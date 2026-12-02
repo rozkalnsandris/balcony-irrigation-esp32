@@ -17,7 +17,7 @@
 
 Pareizais projekta dizains ir releja **NO (Normally Open)** kontakts sūkņa strāvas ceļā. Tas nozīmē, ka releja vadības zuduma, ESP32 crash vai nepalaišanās gadījumā sūknim pēc noklusējuma jābūt OFF.
 
-Vecā vēstures draftā bija kļūdains `NC` apgalvojums; tas ir superseded. Koriģētajā vēstures materiālā NO ir skaidri noteikts kā pareizais variants, taču exact pašreizējās fiziskās spailes vēl ir vērts vienreiz nofotografēt un dokumentēt.
+Vecā vēstures draftā bija kļūdains `NC` apgalvojums; tas ir superseded. Koriģētajā vēstures materiālā NO ir skaidri noteikts kā pareizais variants, taču exact pašreizējās fiziskās spailes nav neatkarīgi verificētas.
 
 Šīs fiziskās pārbaudes noteikumi ir [`PHYSICAL_WIRING_VERIFICATION.md`](PHYSICAL_WIRING_VERIFICATION.md): inspection-only, pump OFF, bez vadu pārspraušanas zem sprieguma un bez automātiskas atļaujas dzīvajam sūkņa testam.
 
@@ -59,8 +59,8 @@ Vēsturiskais `laistisana.sh` izmantoja HA REST API retry un shell `trap` OFF k�
 
 ## Pašreizējie atvērtie drošības pierādījumi
 
-- nofotografēt faktiskās `COM/NO/NC` spailes;
-- nofotografēt pašreizējo `1N5408` polaritāti un `100nF + 470µF` izvietojumu;
+- ja vajadzīgs fiziskās drošības pierādījums, pārbaudīt faktiskās `COM/NO/NC` spailes lokāli;
+- pārbaudīt `1N5408` polaritāti un `100nF + 470µF` izvietojumu, ja aparatūra mainīta;
 - ja wiring ir mainīts kopš historical PASS, atkārtot tikai īsu kontrolētu testu;
 - MUX S1 atstāt GPIO12 firmware līdz fiziska pārlikšana uz GPIO25 tiešām ir veikta.
 
