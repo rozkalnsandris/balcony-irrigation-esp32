@@ -127,7 +127,7 @@ Vēlākajā koriģētajā vēstures materiālā skaidri ierakstīts:
 Tomēr koriģētajā vēsturiskajā materiālā bija arī atzīme “VERIFY REAL HARDWARE”. Tāpēc pašreizējā dokumentācijas politika ir:
 
 - **NO ir pareizais un vēsturiski koriģētais dizains**;
-- precīzo faktisko `COM/NO/NC` spaiļu pieslēgumu pēc jebkādas pārvadīšanas/pārlikšanas joprojām ir vērts vienreiz nofotografēt un nostiprināt repo.
+- precīzo faktisko `COM/NO/NC` spaiļu pieslēgumu pēc pārvadīšanas/pārlikšanas pārbaudīt lokāli, ja tas nepieciešams drošai aktivizācijai.
 
 ## 7. Back-EMF incidents un elektriskā aizsardzība
 
@@ -163,7 +163,7 @@ Tātad vecais TODO “flyback diode/kondensatori nav uzlikti” ir novecojis. Pa
 
 Kas vēl nav tikpat stingri nostiprināts:
 
-- pašreizējās fiziskās polaritātes/faktiskā montāžas stāvokļa foto;
+- pašreizējās fiziskās polaritātes/faktiskā montāžas stāvokļa pārbaudes rezultāts, ja nepieciešams;
 - liels atkārtotu ciklu skaits pēc pēdējās pārvietošanas/pārkārtošanas;
 - osciloskopa vai sprieguma sliedes mērījums.
 
@@ -336,8 +336,8 @@ Tie apzināti **netika** importēti publiskajā repo.
 
 ## 18. Kas joprojām jānostiprina ar svaigu pierādījumu
 
-- vienreiz nofotografēt faktiskās releja `COM/NO/NC` spailes un marķēt sūkņa strāvas ceļu;
-- nofotografēt pašreizējo `1N5408` polaritāti un `100nF + 470µF` izvietojumu pēc pēdējās fiziskās montāžas;
+- ja nepieciešama fiziskās drošības pārbaude, noteikt releja `COM/NO/NC` spailes un sūkņa strāvas ceļu;
+- pārbaudīt `1N5408` polaritāti un `100nF + 470µF` izvietojumu, ja aparatūra mainīta;
 - ja aparatūra ir pārtaisīta, atkārtot īsu kontrolētu pump ON/OFF stabilitātes testu ar cilvēku klāt;
 - pārbaudīt pašreizējo 15 sensoru veselību (`/mitrums`, `/raw`) — vecie `puke_5`/`Puķe 8` incidenti nav current status;
 - fiziski pārvietot MUX S1 GPIO12 → GPIO25 un tikai tad mainīt firmware;
