@@ -41,9 +41,9 @@ Vecajā Claude/LinkedIn draftā bija kļūdains `NC` apgalvojums. Vēlākā kori
 Koriģētajā materiālā vienlaikus bija “VERIFY REAL HARDWARE”, tāpēc dokumentācijas statuss ir:
 
 - `NO` = pareizais projekta dizains;
-- exact pašreizējais `COM/NO/NC` spaiļu vadojums vēl jānofotografē/nostiprina kā fizisks pierādījums, īpaši pēc jebkādas pārlikšanas.
+- exact pašreizējais `COM/NO/NC` spaiļu vadojums nav neatkarīgi verificēts; ja nepieciešams, pārbaudīt lokāli, īpaši pēc pārlikšanas.
 
-Pašreizējās montāžas foto/evidence pārbaude jāveic pēc [`PHYSICAL_WIRING_VERIFICATION.md`](PHYSICAL_WIRING_VERIFICATION.md). Šis checklist ir inspection-only un pats par sevi neautorizē sūkņa ieslēgšanu.
+Ja nepieciešama fiziskās montāžas pārbaude, izmantot [`PHYSICAL_WIRING_VERIFICATION.md`](PHYSICAL_WIRING_VERIFICATION.md). Šis checklist ir inspection-only un pats par sevi neautorizē sūkņa ieslēgšanu.
 
 ## Back-EMF / motora trokšņu vēsture
 
@@ -57,7 +57,7 @@ Vēsturē dokumentētais labojums:
 
 Atgūtajā post-fix testa ierakstā sūknis darbojās apmēram 15 s un pēc OFF ESP32 nepazuda. Jauni sensoru unavailable stāvokļi pumpja laikā neparādījās; viens sensors bija unavailable jau pirms testa. Tas ir **historical PASS** vienam īsam ciklam.
 
-Tāpēc šo komponentu uzstādīšana vairs nav “neizdarīts TODO”. Atvērts paliek tikai **pašreizējās montāžas fizisks foto/reinspection**, ja sistēma kopš tā laika ir pārlikta, un plašāka ciklu stabilitātes pārbaude tikai ar atsevišķu owner autorizāciju.
+Tāpēc šo komponentu uzstādīšana vairs nav “neizdarīts TODO”. Nepieciešama tikai **pašreizējās montāžas pārbaude**, ja sistēma kopš tā laika ir pārlikta, un plašāka ciklu stabilitātes pārbaude tikai ar atsevišķu owner autorizāciju.
 
 ## Kāpēc GPIO12 jāpārvieto
 
