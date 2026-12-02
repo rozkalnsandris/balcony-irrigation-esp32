@@ -4,7 +4,7 @@ Build-only firmware candidate integration. No installed firmware, HA
 configuration, device or physical behavior changes. Candidate starts are
 hard-inhibited in source. The matching HA reference (RPi5_main PR #1566,
 merged source `119c5e1f072f9a49bbee645a87e6ee20a6c51bd6`) retains all five
-hard inhibits; #75 and #2 remain open.
+hard inhibits; #75 remains open. The standalone photo task #2 is retired; actual physical evidence remains required for candidate release.
 
 ## One owner for each decision
 

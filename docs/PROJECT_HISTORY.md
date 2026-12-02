@@ -86,7 +86,7 @@ Atgūtā post-fix testā sūknis darbojās apmēram 15 s, pēc tam tika izslēgt
 
 Vecā LinkedIn draftā bija kļūdains apgalvojums, ka fail-safe OFF izmanto `NC`. Vēlāk tas tika izlabots: projekta pareizais dizains ir **NO (Normally Open)**, lai bez releja aktivizācijas sūknis paliktu OFF.
 
-Tā kā koriģētajā materiālā bija arī norāde “VERIFY REAL HARDWARE”, precīzais pašreizējais `COM/NO/NC` spaiļu vadojums vēl jānofotografē kā fizisks pierādījums.
+Tā kā koriģētajā materiālā bija arī norāde “VERIFY REAL HARDWARE”, precīzais pašreizējais `COM/NO/NC` spaiļu vadojums nav neatkarīgi verificēts.
 
 ## MUX GPIO12 lēmums
 
@@ -148,8 +148,8 @@ Tādējādi exact runtime firmware identitāte pirmo reizi tika tieši sasaistī
 
 ## Pašreizējie neatrisinātie punkti
 
-- nofotografēt exact releja `COM/NO/NC` fizisko vadojumu pēc [`PHYSICAL_WIRING_VERIFICATION.md`](PHYSICAL_WIRING_VERIFICATION.md);
-- pēc jebkādas montāžas pārlikšanas nofotografēt `1N5408 + 100nF + 470µF` faktisko izvietojumu/polaritāti;
+- ja nepieciešama fiziskās drošības pārbaude, pārbaudīt exact releja `COM/NO/NC` vadojumu pēc [`PHYSICAL_WIRING_VERIFICATION.md`](PHYSICAL_WIRING_VERIFICATION.md);
+- pēc montāžas pārlikšanas pārbaudīt `1N5408 + 100nF + 470µF` faktisko izvietojumu/polaritāti;
 - svaigi pārbaudīt sensoru veselību;
 - gala montāžā pabeigt GPIO12 → GPIO25 MUX S1 pārcelšanu;
 - importēt tikai sanitizētas, **aktuālas** RPi5 Telegram/HA bridge, `balkons-log` un `laistisana.sh` versijas.

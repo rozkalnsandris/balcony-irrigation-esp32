@@ -1,6 +1,6 @@
 # HA candidate #75 — isolated bench and independent cutoff preflight
 
-SOURCE-ONLY plan. No test execution, flash, broker publish, wiring change, HA change or pump activation is authorized. This plan does not establish a deploy-ready artifact. Keep the HA reference hard-inhibited. Issue #2 remains open.
+SOURCE-ONLY plan. No test execution, flash, broker publish, wiring change, HA change or pump activation is authorized. This plan does not establish a deploy-ready artifact. Keep the HA reference hard-inhibited. Issue #2 is the historical inspection reference; its standalone photo task is retired, not verified.
 
 ## Evidence baseline and remaining gap
 
@@ -13,7 +13,7 @@ Focused disassembly: callback writes GPIO26 OFF and returns false; driver calls 
 ## 1. Required owner-supplied evidence before any powered bench action
 
 - Separate spare ESP32 Dev Module, physically disconnected from all irrigation wiring, with a unique verified board/serial-port identity. No production ESP32, relay/pump, valve, or production power path connected. If no spare board is available, STOP; do not repurpose the live controller.
-- Photo or local inspection confirming motor supply disconnected, isolated current-limited low-voltage test supply, suitable 3.3 V logic analyzer or scope with common reference and known timebase accuracy, non-actuating indicator/dummy load if needed. No mains work. Human present, accessible physical power disconnect.
+- Documented local inspection confirming motor supply disconnected, isolated current-limited low-voltage test supply, suitable 3.3 V logic analyzer or scope with common reference and known timebase accuracy, non-actuating indicator/dummy load if needed. No mains work. Human present, accessible physical power disconnect.
 - Isolated bench network and test-only broker/account; no routing or bridge to production, no production credentials, no HA/Telegram automation. Verify isolation independently before connecting the candidate. The CI secrets example alone is not evidence of network isolation. No retained commands.
 - Exact clean source revision, resolved pinned toolchain/packages, reviewed local bench configuration (no secret values in receipts), disposable checkout and separate PlatformIO core per existing candidate CI recipe. Candidate environment only, no OTA. Build once, record ELF and each required flash-image digest, address/partition manifest, device identity and matching SDK/link checks. Verify that artifact, not a later rebuild. CI's example-credential image is not automatically a usable bench image.
 - A reviewed bounded test procedure with exact artifact/target and separate STRICT owner authorization before flash, MQTT test command, powered fault injection or test-device mutation. No generic upload, no production credentials, no auto retry. No fault-injection hooks in production firmware. If a controlled fault requires an instrumented harness, review it separately and mark its results non-equivalent to the unmodified candidate.
@@ -90,7 +90,7 @@ The candidate's software deadline is stricter in origin: 45 s from scan start, w
 
 ## 4. Release gates and evidence receipt
 
-1. #2 pump-OFF photo checklist: COM/NO/NC, motor path, suppression and current supply/relay ratings. No energized rewiring.
+1. #2 pump-OFF inspection record (no mandatory images): COM/NO/NC, motor path, suppression and current supply/relay ratings. No energized rewiring.
 2. Independent cutoff model, datasheet and reviewed topology, timing budget and reset/rearm proof; isolated dummy-load tests with held trigger, repeated input, supply loss/restoration and simulated stuck existing contact on the bench only. No live pump.
 3. Review NVS bootstrap, clock integration and observation before phase A. Exact inhibited candidate build and phase A traces; later separately reviewed phase B artifact and traces, with normal ISR call/data paths and abnormal paths resolved. Finite trace tests alone cannot prove a universal bound.
 4. Separately review actual motor-power integration and commissioning with exact authorization, person present and physical disconnect. Until then, no production flash, HA pin change, arm enable, scheduler or MQTT/pump actuation. RPi5_main #1566 supersedes #1561 and retains all five hard inhibits.
