@@ -120,10 +120,10 @@ Ražotāja atsauces: [ESP-IDF 5.5.5 OTA](https://docs.espressif.com/projects/esp
 
 ## Aktuālie TODO
 
-- [ ] Vienreiz nofotografēt/nostiprināt faktiskās releja `COM/NO/NC` spailes pēc [`docs/PHYSICAL_WIRING_VERIFICATION.md`](docs/PHYSICAL_WIRING_VERIFICATION.md). Vēstures koriģētais fail-safe dizains ir **NO**, bet precīzo pašreizējo termināļu stāvokli glabājam kā fiziski pārbaudāmu faktu.
+- Fiziskās montāžas reference: [`docs/PHYSICAL_WIRING_VERIFICATION.md`](docs/PHYSICAL_WIRING_VERIFICATION.md). Obligāta fotografēšana atcelta pēc īpašnieka lēmuma; NO ir vēsturiskais fail-safe dizains, faktiskā montāža nav neatkarīgi verificēta.
 - [x] Claude-era vēsturē atgūts pierādījums, ka tika uzlikts `1N5408 + 100nF + 470µF` back-EMF/decoupling komplekts.
 - [x] Claude-era vēsturē atgūts vismaz viens ~15 s post-fix sūkņa tests, kur ESP32 nepazuda un sūknis korekti atgriezās OFF.
-- [ ] Pēc jebkādas jaunākas aparatūras pārlikšanas nofotografēt pašreizējo diodes polaritāti/kondensatoru izvietojumu; atkārtot īsu sūkņa testu tikai ar owner autorizāciju.
+- Ja aparatūra mainīta, pārbaudīt faktiskos pieslēgumus un polaritāti pirms attiecīgās aktivizācijas; sūkņa tests tikai ar owner autorizāciju.
 - [ ] Pārbaudīt pašreizējo 15 sensoru veselību; vecie `Puķe 8`/`puke_5` unavailable gadījumi ir vēsturiski, nevis current status.
 - [ ] Pēc gala montāžas pārvietot MUX `S1` no GPIO12 uz GPIO25 un **tikai pēc fiziskā vada pārlikšanas** mainīt firmware.
 - [ ] No dzīva RPi5 paņemt aktuālo Telegram/HA bridge, `balkons-log` un `laistisana.sh`, sanitizēt un tikai tad pievienot repo.
