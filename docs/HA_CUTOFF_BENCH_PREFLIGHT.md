@@ -1,6 +1,6 @@
 # HA candidate #75 — isolated bench and independent cutoff preflight
 
-SOURCE-ONLY plan. No test execution, flash, broker publish, wiring change, HA change or pump activation is authorized. This plan does not establish a deploy-ready artifact. Keep the HA reference hard-inhibited. Issue #2 remains open.
+SOURCE-ONLY plan. No test execution, flash, broker publish, wiring change, HA change or pump activation is authorized. This plan does not establish a deploy-ready artifact. Keep the HA reference hard-inhibited. Issue #2 is the historical inspection reference; its standalone photo task is retired, not verified.
 
 ## Evidence baseline and remaining gap
 
