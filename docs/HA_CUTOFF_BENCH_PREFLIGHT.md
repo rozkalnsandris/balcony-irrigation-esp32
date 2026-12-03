@@ -12,6 +12,19 @@ Focused disassembly: callback writes GPIO26 OFF and returns false; driver calls 
 
 ## 1. Required owner-supplied evidence before any powered bench action
 
+### Existing-board alternative — preparation only
+
+The owner prefers one existing ESP32, native HA and no extra controller. Do not buy a spare solely for the plan. The following is the shortest preparation route for a future separately reviewed isolated test, not permission to repurpose the live controller or relax phase A/B:
+
+1. With power safely disconnected, take the existing ESP32 out of irrigation service: confirm the motor supply and every actuator/control connection are physically isolated, and that production command paths cannot reach the test board. Keep the existing HA candidate and scheduler cutover inhibited. No photographs required. If isolation cannot be confirmed, stop here.
+2. Confirm local USB/serial recovery access, the exact board and a known-good recoverable legacy application artifact, actual flash layout and security settings without reading unrelated stored data. Prior Wi-Fi OTA success does not prove recovery if a candidate cannot boot or reconnect. Do not erase, repartition, dump existing flash or use the blank-spare NVS fixture on this board.
+3. Confirm an appropriate 3.3 V-compatible scope/logic analyzer and non-actuating load. Reuse the same isolated-network, exact-artifact, clock/store, measurement and phase A/B acceptance criteria below. Any missing prerequisite leaves that test NOT_RUN. Before a candidate can exercise admission on this nonblank board, separately review a typed, namespace-scoped NVS commissioning procedure preserving unrelated data and the boot-day inhibit; no automatic initialization.
+4. Only after these prerequisites are evidenced, review one bounded test and recovery plan for the identified isolated board, with separate owner authorization for each consequential operation. Keep motor power disconnected during tests and any recovery; no automatic retry/reflash/reconnection. Restore service only after separately authorized recovery/verification and the independent physical cutoff release gate.
+
+Until that review is complete the standard spare-board procedure below remains the only defined powered bench route. The existing-board route does not authorize any powered action, change to firmware, package install, HA configuration, MQTT command, flash or wiring work. It does not replace the independent physical cutoff requirement. Espressif's pinned [OTA](https://docs.espressif.com/projects/esp-idf/en/v5.5.5/esp32/api-reference/system/ota.html) documentation distinguishes application update resilience from configured rollback; [NVS](https://docs.espressif.com/projects/esp-idf/en/v5.5.5/esp32/api-reference/storage/nvs_flash.html) supports scoped typed access, not safe overwrite of a nonblank partition. The [GPTimer](https://docs.espressif.com/projects/esp-idf/en/v5.5.5/esp32/api-reference/peripherals/gptimer.html) interrupt is not independent motor protection.
+
+### Standard spare-board route
+
 - Separate spare ESP32 Dev Module, physically disconnected from all irrigation wiring, with a unique verified board/serial-port identity. No production ESP32, relay/pump, valve, or production power path connected. If no spare board is available, STOP; do not repurpose the live controller.
 - Documented local inspection confirming motor supply disconnected, isolated current-limited low-voltage test supply, suitable 3.3 V logic analyzer or scope with common reference and known timebase accuracy, non-actuating indicator/dummy load if needed. No mains work. Human present, accessible physical power disconnect.
 - Isolated bench network and test-only broker/account; no routing or bridge to production, no production credentials, no HA/Telegram automation. Verify isolation independently before connecting the candidate. The CI secrets example alone is not evidence of network isolation. No retained commands.
