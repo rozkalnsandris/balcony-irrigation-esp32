@@ -156,6 +156,8 @@ def main(argv: Iterable[str] | None = None) -> int:
         print(f"ERROR: {exc}")
         return 2
 
+    from ota_upload_candidate_once import self_test
+    self_test(framework_root / "tools/espota.py")
     print(f"framework_root={framework_root}")
     for relative_path, expected_sha in EXPECTED_SOURCE_GIT_BLOBS.items():
         print(f"git_blob[{relative_path}]={expected_sha}")
