@@ -71,7 +71,7 @@ slack are conservative. The existing hardware guard remains unchanged.
 `kLocalReleaseApproved = false` prevents candidate pre-start notice and
 GPIO ON. An isolated, correctly provisioned build-only candidate can still
 exercise admission, scanning and NVS writes; it is not an approved image
-for a production device. Do not flash it or send live MQTT requests.
+for a production device. The separate existing-board Wi-Fi boot/connectivity smoke in the bench preflight permits only a separately authorized, physically disconnected, hard-inhibited transfer and status verification; do not send admission or pump commands. It is not phase A/B or a release.
 The native tests cover policy and synthetic adapter inputs, not actual
 SNTP, NVS persistence, reset behavior or physical cutoff.
 
