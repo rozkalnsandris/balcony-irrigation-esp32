@@ -112,6 +112,8 @@ Ja pēc jau verificēta build main ir mainīta tikai šī OTA procedūras dokume
 
 Esošais `esp32_ota` ceļš paliek legacy; tas neaktivizē HA 45 s kandidātu. Kandidāts joprojām ir build-only un hard-inhibited; #75/#2 fiziskās drošības un NVS prasības paliek spēkā. Atteikšanās no rezerves plates neatceļ šīs prasības. NVS testa attēlu nedrīkst ierakstīt esošajā platē. Atsevišķs autorizēts OTA uz esošo ierīci iespējams tikai pēc konkrētās legacy versijas preflight un artefakta pārbaudes; sūkņa barošanas izolācija un cilvēka klātbūtne restartēšanas laikā ir nepieciešama, ja fizisks OFF nav citādi pierādīts.
 
+**Kandidāta Wi-Fi boot/connectivity smoke (#75):** atsevišķs, ierobežots tests ar visiem izpildmehānismiem fiziski atvienotiem un īpašnieka pieņemtu manuālas atkopšanas risku. Skat. [preflight](docs/HA_CUTOFF_BENCH_PREFLIGHT.md). `scripts/ota_upload_candidate_once.py` izmanto tikai exact pārbaudītu kandidāta app artefaktu, piesprausto Arduino 3.3.11 uploaderi bez atkārtota invitation/auth vai MD5 fallback. `--help` rāda exact source/helper/artifact/slot binding. Nepieciešama atsevišķa STRICT LIVE autorizācija; nav release, NVS bootstrap, sūkņa komandu vai phase A/B. Legacy ceļš nemainās.
+
 Ražotāja atsauces: [ESP-IDF 5.5.5 OTA](https://docs.espressif.com/projects/esp-idf/en/v5.5.5/esp32/api-reference/system/ota.html), [NVS](https://docs.espressif.com/projects/esp-idf/en/v5.5.5/esp32/api-reference/storage/nvs_flash.html). OTA lietojumprogrammas nodalījums un NVS ir atšķirīgi; lietojumprogrammas OTA nav NVS inicializācija.
 
 ## Svarīga robeža
