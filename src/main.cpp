@@ -2818,6 +2818,18 @@ void processCommand(
 
 #if BALCONY_HA_BOUNDED_PROTOCOL
     status += "Control: HA candidate inhibited\n";
+    status += "NVS blockedday: ";
+    if (!pumpRunning && !otaTransferStarted) {
+      uint32_t day = 0U;
+      status += local_watering::readBlockedDayDiagnostic(day);
+      if (day != 0U) {
+        status += " ";
+        status += String(static_cast<unsigned long>(day));
+      }
+    } else {
+      status += "not_read";
+    }
+    status += "\n";
 #else
     status += "Control: legacy\n";
 #endif
