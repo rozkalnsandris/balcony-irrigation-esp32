@@ -92,6 +92,26 @@ class Clock {
   uint32_t bootDay_ = 0, lastDay_ = 0;
 };
 
+// Observation only: do not call DayStore::read(), which updates its
+// high-water mark and fault latch. This is a raw typed-record diagnostic,
+// not a verified day, storage health or admission result.
+inline const char* readBlockedDayDiagnostic(uint32_t& day) {
+  day = 0U;
+  nvs_handle_t h;
+  const auto opened = nvs_open("localwatering", NVS_READONLY, &h);
+  if (opened == ESP_ERR_NVS_NOT_FOUND) return "missing";
+  if (opened != ESP_OK) return "read_error";
+  uint32_t value = 0U;
+  const auto status = nvs_get_u32(h, "blockedday", &value);
+  nvs_close(h);
+  if (status == ESP_ERR_NVS_NOT_FOUND) return "missing";
+  if (status == ESP_ERR_NVS_TYPE_MISMATCH) return "type_mismatch";
+  if (status != ESP_OK) return "read_error";
+  if (value == 0U) return "zero";
+  day = value;
+  return "present";
+}
+
 // No initialization, erase, default or retry. Bootstrap and NVS identity
 // must be reviewed separately. The boot-day inhibit covers a reset before
 // a commit; a storage failure latches until reset and then blocks that day.
