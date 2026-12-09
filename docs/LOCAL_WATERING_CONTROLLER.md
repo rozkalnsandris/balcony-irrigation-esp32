@@ -11,7 +11,7 @@ hard inhibits; #75 remains open. The standalone photo task #2 is retired; actual
 HA handles schedule (11:00 Europe/Berlin), current weather/frost checks and
 Telegram. ESP32 performs the complete fresh ten-sensor scan, owns the daily
 attempt marker, decides whether to start and enforces STOP and the existing
-45-second scan-start cutoff. No extra service.
+45-second scan-start cutoff using the existing GPTimer. No extra service or production timer. The revised #75 scope is controller-dependent; interrupt loss, controller/output failure or welded contacts can defeat physical motor cutoff. No unconditional physical 45-second bound is claimed.
 
 Candidate wire: one exact `water45:<10 decimal Unix seconds>` on the existing
 HA command route, non-retained, after a successful weather check. No duration
@@ -77,12 +77,11 @@ SNTP, NVS persistence, reset behavior or physical cutoff.
 
 Before release: verify actual clock behavior with the pinned Arduino build,
 review/authorize a separate NVS bootstrap artifact and procedure and power-loss/STOP behavior, exact artifact and updated
-isolated test matrix for local requests, verified independent physical
-cutoff, sensor calibration, publisher exclusivity and HA migration. The
+isolated test matrix for local requests, verified controller-dependent timing/cutoff and actual motor/NO relay installation, sensor calibration, publisher exclusivity and HA migration. The
 updated #75 plan in `docs/HA_CUTOFF_BENCH_PREFLIGHT.md` separates inhibited
 admission/persistence tests (phase A) from a future separately reviewed
 hardware guard dummy-load artifact (phase B). Neither is authorized or run.
-Do not weaken #75/#2 or HA #1566 hard inhibits.
+Owner accepted the revised #75 controller-dependent claim for source review on 2026-12-09. See section 3 of the bench preflight for residual faults outside the claim. Preserve all runtime guards, tests and HA #1566 hard inhibits; no production release is authorized.
 Separate owner release/LIVE authorization remains necessary.
 
 ## Manufacturer references
