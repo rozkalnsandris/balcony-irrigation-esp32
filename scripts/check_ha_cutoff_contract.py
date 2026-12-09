@@ -56,6 +56,27 @@ def source_contract():
             "bootDayBlocked" in local_runtime and
             "esp_sntp_set_time_sync_notification_cb" in local_runtime,
             "local clock or durable reservation contract missing")
+    # Keep diagnostic reads independent of the admission store and clock.
+    diagnostic = local_runtime.split("inline const char* readBlockedDayDiagnostic(", 1)[1].split(
+        "// No initialization, erase, default or retry.", 1)[0]
+    require(re.findall(r"\b(nvs_\w+)\s*\(", diagnostic) ==
+            ["nvs_open", "nvs_get_u32", "nvs_close"],
+            "diagnostic must only open/read/close one NVS handle")
+    require('nvs_open("localwatering", NVS_READONLY, &h)' in diagnostic and
+            'nvs_get_u32(h, "blockedday", &value)' in diagnostic,
+            "diagnostic namespace, type or read-only mode changed")
+    for result in ("missing", "read_error", "type_mismatch", "zero", "present"):
+        require('return "' + result + '";' in diagnostic,
+                "missing diagnostic outcome: " + result)
+    require(not any(x in diagnostic for x in ("localDays", "localClock", "reserve(", "fault_", "lastSeen_")),
+            "diagnostic must not change admission state")
+    status = source.split("// /statuss", 1)[1].split("// /statistika", 1)[0]
+    require(re.search(r"#if BALCONY_HA_BOUNDED_PROTOCOL[\s\S]*?"
+                      r"if \(!pumpRunning && !otaTransferStarted\) \{[\s\S]*?"
+                      r"local_watering::readBlockedDayDiagnostic\(day\)[\s\S]*?#else", status),
+            "diagnostic must stay in candidate status, skipped during ON/OTA")
+    require(source.count("local_watering::readBlockedDayDiagnostic(") == 1,
+            "unexpected diagnostic call path")
     require("if (!kCacheSafeSdk) return false;" in runtime, "SDK fail-closed gate absent")
     require("alarm.flags.auto_reload_on_alarm = false;" in runtime, "not a one-shot")
     require("count > armedFromCount_" in runtime, "counter progression not checked")
