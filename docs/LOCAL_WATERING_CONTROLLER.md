@@ -4,7 +4,7 @@ Build-only firmware candidate integration. No installed firmware, HA
 configuration, device or physical behavior changes. Candidate starts are
 hard-inhibited in source. The matching HA reference (RPi5_main PR #1566,
 merged source `119c5e1f072f9a49bbee645a87e6ee20a6c51bd6`) retains all five
-hard inhibits; #75 remains open. The standalone photo task #2 is retired; actual physical evidence remains required for candidate release.
+hard inhibits; the #75 acceptance-scope documentation merged in PR #90, but device qualification and release are outstanding. The standalone photo task #2 is retired; actual physical evidence remains required for candidate release.
 
 ## One owner for each decision
 
@@ -58,6 +58,18 @@ partition may be automatically erased during framework startup on certain
 initialization errors; an absent marker then blocks admission. See the
 bench preflight for the pinned source audit and provisioning constraints. A
 successful readback is not a power-loss experiment.
+
+Candidate `/statuss` includes `NVS blockedday:` with `present <u32>`,
+`missing`, `type_mismatch`, `zero`, `read_error` or `not_read` (pump
+running or OTA in progress). It opens only the existing namespace
+`localwatering` in `NVS_READONLY`, reads the single typed key and closes
+the handle. It does not initialize storage, alter the admission store's
+fault/high-water state, sample the admission clock or grant permission.
+A positive integer is only the stored ordinal, not an eligible day or
+proof of storage durability. No other keys are reported. This diagnostic
+requires a separately authorized firmware transfer before it exists on
+the device; it is not NVS commissioning or phase A/B qualification.
+See the pinned ESP-IDF NVS API reference below.
 
 STOP forces GPIO OFF in the existing callback, latches an inhibit until
 reset and attempts the current-day marker write in the main task if the
