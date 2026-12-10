@@ -53,7 +53,7 @@ NVS namespace `localwatering`, u32 key `blockedday`: read an existing
 record, require a monotonic day increase, commit and reopen for readback.
 Missing, invalid or failed state inhibits; no request initializes or erases
 the store. The day key is tm_year * 366 + tm_yday + 1; it is ordered rather
-than a Unix day number. Bootstrap is not implemented or authorized. The default Arduino NVS
+than a Unix day number. The normal candidate has no enabled bootstrap path. A separate date-bound commissioning source path is described below; no device write is authorized. The default Arduino NVS
 partition may be automatically erased during framework startup on certain
 initialization errors; an absent marker then blocks admission. See the
 bench preflight for the pinned source audit and provisioning constraints. A
@@ -77,6 +77,56 @@ clock and store allow it. Reset does not permit another attempt that day.
 The final guard checks request/day/epoch/readiness, the reserved day and
 the original scan-start budget; the 1-second wall-time and 100 ms queue
 slack are conservative. The existing hardware guard remains unchanged.
+
+## Existing-board NVS commissioning (source only)
+
+The historical #91 OTA/status receipt shows the inhibited firmware
+`1c2d56d3ba364e03734f9a0834dae1dc28869ab4` reporting `NVS blockedday: missing`
+on 2026-12-10. This does not distinguish an absent namespace from an absent
+key or establish partition health. Never apply the blank-bench NVS image
+to this nonblank board.
+
+The opt-in build flag `BALCONY_NVS_BOOTSTRAP_DAY` defaults to zero. A future
+separately reviewed commissioning artifact must bind a nonzero verified
+Europe/Berlin day ordinal, exact source, build flags, target and hashes.
+Ordinary candidate builds reject commissioning requests; the temporary
+build rejects ordinary watering requests. The release literal remains
+false and cannot coexist with a nonzero commissioning day. No new topic,
+service, scheduler or production publisher is introduced.
+
+Commissioning requires an explicit single non-retained
+`nvsseed:<10 decimal Unix seconds>` on the existing HA command route,
+from the separately verified exclusive publisher, with fresh timestamp,
+queue/STOP epoch, verified local clock, configured current day, OFF/ready
+and minimum ten seconds uptime. Timestamp is not authentication; broker
+publisher exclusivity must be established before authorization. The
+first eligible request consumes a RAM attempt latch before any write.
+No automatic action at boot, no fallback on missing data, no clearing
+the boot-day or STOP inhibit, no retry. A reset loses the RAM latch;
+a previously fresh command expires before the minimum boot age, but a
+newly generated command after reset is not technically impossible.
+The owner must not authorize or send a second command after ambiguity.
+
+The helper rechecks absence with a read-only handle, opens only
+`localwatering` for writing, checks key absence with `nvs_find_key` to
+avoid replacing even a wrong-type value, writes the verified current
+ordinal with `nvs_set_u32`, commits once, closes and reopens for typed
+readback. Existing values (including zero or wrong type), read errors,
+or unexpected results refuse commissioning. Opening the namespace can
+itself create metadata; any uncertainty after that is STOP. No erase,
+partition image, other key, or recovery write. NVS internal wear leveling
+and framework startup behavior remain outside the one-key logical write
+claim. The status includes the compiled day, outcome and raw key; a
+matching readback is not proof of power-loss durability.
+
+Before any actual commissioning: verify the exact build and actual
+device partition/security identity, isolation, recovery, publisher
+exclusivity and clock. Separate one-shot OTA/commissioning authority
+must bind the artifact, target, day and bounded operation. After a
+successful verified seed, use a separately authorized ordinary inhibited
+candidate without the opt-in flag; never leave commissioning mode as a
+production image. Keep the motor disconnected and HA gates inhibited.
+Phase A/B and physical release remain outstanding.
 
 ## Release boundary
 

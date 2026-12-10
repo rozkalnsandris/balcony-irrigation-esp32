@@ -91,6 +91,43 @@ inline bool sameWindow(const Request& request, const Snapshot& first,
          next.unixSeconds >= first.unixSeconds;
 }
 
+// Commissioning only: a separate exact, non-retained request on the HA
+// route. A zero configured day disables this path in ordinary builds.
+inline bool decodeBootstrap(bool fromHA, bool retained, const char* bytes,
+                            std::size_t size, std::uint32_t receivedMs,
+                            std::uint32_t epoch, Request& out) {
+  out = {};
+  if (!fromHA || retained || bytes == nullptr || size != kRequestLength ||
+      std::memcmp(bytes, "nvsseed:", 8U) != 0) return false;
+  std::uint64_t sent = 0U;
+  for (std::size_t i = 8U; i < size; ++i) {
+    if (bytes[i] < '0' || bytes[i] > '9') return false;
+    sent = sent * 10U + static_cast<unsigned>(bytes[i] - '0');
+  }
+  if (sent < kEarliestUnix) return false;
+  out = {sent, receivedMs, epoch};
+  return true;
+}
+
+inline bool bootstrapEligible(const Request& request, const Snapshot& s,
+                              std::uint32_t configuredDay, bool actualStop,
+                              bool attempted, bool releaseApproved) {
+  // No replay of a still-fresh request across reboot: require at least
+  // ten seconds of uptime, longer than the entire request lifetime.
+  // The boot-day watering inhibit is deliberately NOT cleared or changed.
+  return configuredDay != 0U && s.day == configuredDay &&
+         !actualStop && !attempted && !releaseApproved &&
+         s.clockVerified && s.readyAndOff && s.millis >= 10000U &&
+         s.dayStartUnix >= kEarliestUnix && s.dayEndUnix > s.dayStartUnix &&
+         s.dayEndUnix - s.dayStartUnix >= 23U * 3600U &&
+         s.dayEndUnix - s.dayStartUnix <= 25U * 3600U &&
+         s.unixSeconds >= s.dayStartUnix && s.unixSeconds < s.dayEndUnix &&
+         request.sentAt >= s.dayStartUnix && request.sentAt <= s.unixSeconds &&
+         s.unixSeconds - request.sentAt < kMaxAgeSeconds &&
+         ha_bounded_watering::queueFresh(s.millis, request.receivedMs,
+                                         request.epoch, s.epoch);
+}
+
 // Durable high-water mark: an unavailable or uninitialized store is blocked,
 // never silently initialized from a command. STOP must persist a same-day
 // inhibit or keep the controller inhibited until explicit recovery.

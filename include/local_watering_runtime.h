@@ -112,6 +112,31 @@ inline const char* readBlockedDayDiagnostic(uint32_t& day) {
   return "present";
 }
 
+// Commissioning primitive, called only after the separate one-shot gate.
+// No overwrite, erase, partition initialization or retry. NVS_READWRITE
+// can create the namespace; the key must still be absent on that handle.
+inline const char* seedMissingBlockedDay(uint32_t day) {
+  uint32_t observed = 0U;
+  if (day == 0U ||
+      std::strcmp(readBlockedDayDiagnostic(observed), "missing") != 0)
+    return "refused";
+  nvs_handle_t h;
+  if (nvs_open("localwatering", NVS_READWRITE, &h) != ESP_OK)
+    return "uncertain";
+  const auto found = nvs_find_key(h, "blockedday", nullptr);
+  if (found != ESP_ERR_NVS_NOT_FOUND) {
+    nvs_close(h);
+    return found == ESP_OK ? "refused" : "uncertain";
+  }
+  const bool committed = nvs_set_u32(h, "blockedday", day) == ESP_OK &&
+                         nvs_commit(h) == ESP_OK;
+  nvs_close(h);
+  if (!committed) return "uncertain";
+  const char* result = readBlockedDayDiagnostic(observed);
+  return std::strcmp(result, "present") == 0 && observed == day
+      ? "seeded" : "uncertain";
+}
+
 // No initialization, erase, default or retry. Bootstrap and NVS identity
 // must be reviewed separately. The boot-day inhibit covers a reset before
 // a commit; a storage failure latches until reset and then blocks that day.

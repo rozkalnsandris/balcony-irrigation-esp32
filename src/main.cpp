@@ -214,6 +214,16 @@ ha_bounded_watering::TicketGate boundedGate;
 constexpr bool kLocalReleaseApproved = false;
 local_watering::Clock localClock;
 local_watering::DayStore localDays;
+// Nonzero only in a separately reviewed, date-bound commissioning build.
+// Neither the normal candidate nor any legacy environment enables this.
+#ifndef BALCONY_NVS_BOOTSTRAP_DAY
+#define BALCONY_NVS_BOOTSTRAP_DAY 0U
+#endif
+constexpr uint32_t kBootstrapDay = BALCONY_NVS_BOOTSTRAP_DAY;
+static_assert(kBootstrapDay == 0U || !kLocalReleaseApproved,
+              "commissioning cannot coexist with release");
+bool bootstrapAttempted = false;
+const char* bootstrapResult = "not_attempted";
 bool localStopInhibited = false;
 uint32_t localSequence = 0U;
 struct LocalStartContext {
@@ -2025,9 +2035,19 @@ void mqttMessageHandler(
 
   if (ha_bounded_watering::kEnabled) {
     local_watering::Request decoded;
-    if (fromHA && (originalLength != length ||
-        !local_watering::decode(true, metadata.retained, command, length,
-                                millis(), pumpStopEpoch, decoded))) return;
+    if (fromHA) {
+      if (originalLength != length) return;
+#if BALCONY_HA_BOUNDED_PROTOCOL
+      if (kBootstrapDay != 0U) {
+        // Commissioning build accepts only the distinct seed request;
+        // urgent STOP/OFF is still handled above, independently.
+        if (!local_watering::decodeBootstrap(true, metadata.retained, command,
+                length, millis(), pumpStopEpoch, decoded)) return;
+      } else
+#endif
+      if (!local_watering::decode(true, metadata.retained, command, length,
+                                millis(), pumpStopEpoch, decoded)) return;
+    }
     if (!fromHA && command_safety::isPumpStartCommand(false, command)) return;
   }
   String message(command);
@@ -2818,6 +2838,13 @@ void processCommand(
 
 #if BALCONY_HA_BOUNDED_PROTOCOL
     status += "Control: HA candidate inhibited\n";
+    if (kBootstrapDay != 0U) {
+      status += "NVS bootstrap day: ";
+      status += String(static_cast<unsigned long>(kBootstrapDay));
+      status += " ";
+      status += bootstrapResult;
+      status += "\n";
+    }
     status += "NVS blockedday: ";
     if (!pumpRunning && !otaTransferStarted) {
       uint32_t day = 0U;
@@ -2943,6 +2970,19 @@ void processBoundedCommand(const PendingCommand& item) {
   if (!ha_fresh_offer::exactHex(FIRMWARE_GIT_REV,
                                 ha_fresh_offer::kFirmwareChars)) return;
   local_watering::Request request;
+  if (kBootstrapDay != 0U) {
+    if (!local_watering::decodeBootstrap(item.fromHA, false,
+          item.payload.c_str(), item.payload.length(), item.receivedAt,
+          item.stopEpoch, request)) return;
+    const auto snapshot = localSnapshot();
+    if (!local_watering::bootstrapEligible(request, snapshot, kBootstrapDay,
+          localStopInhibited, bootstrapAttempted, kLocalReleaseApproved)) return;
+    // Consume the attempt before any namespace write. Never clear this
+    // latch or the existing DayStore/STOP/clock state; no automatic retry.
+    bootstrapAttempted = true;
+    bootstrapResult = local_watering::seedMissingBlockedDay(snapshot.day);
+    return;
+  }
   if (!local_watering::decode(item.fromHA, false, item.payload.c_str(),
                               item.payload.length(), item.receivedAt,
                               item.stopEpoch, request)) return;
