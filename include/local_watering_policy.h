@@ -91,41 +91,33 @@ inline bool sameWindow(const Request& request, const Snapshot& first,
          next.unixSeconds >= first.unixSeconds;
 }
 
-// Commissioning only: a separate exact, non-retained request on the HA
-// route. A zero configured day disables this path in ordinary builds.
-inline bool decodeBootstrap(bool fromHA, bool retained, const char* bytes,
-                            std::size_t size, std::uint32_t receivedMs,
-                            std::uint32_t epoch, Request& out) {
-  out = {};
-  if (!fromHA || retained || bytes == nullptr || size != kRequestLength ||
-      std::memcmp(bytes, "nvsseed:", 8U) != 0) return false;
-  std::uint64_t sent = 0U;
-  for (std::size_t i = 8U; i < size; ++i) {
-    if (bytes[i] < '0' || bytes[i] > '9') return false;
-    sent = sent * 10U + static_cast<unsigned>(bytes[i] - '0');
-  }
-  if (sent < kEarliestUnix) return false;
-  out = {sent, receivedMs, epoch};
-  return true;
-}
+// Commissioning only: an explicit date-bound OTA artifact, never a
+// watering request. The first-boot authorization is consumed separately
+// in the OTA data partition before any NVS seed is attempted.
+constexpr std::int64_t kBootstrapMaxUptimeUs = 180LL * kMicrosPerSecond;
 
-inline bool bootstrapEligible(const Request& request, const Snapshot& s,
-                              std::uint32_t configuredDay, bool actualStop,
+inline bool bootstrapEligible(const Snapshot& s, std::uint32_t configuredDay,
+                              std::int64_t uptimeUs, bool actualStop,
                               bool attempted, bool releaseApproved) {
-  // No replay of a still-fresh request across reboot: require at least
-  // ten seconds of uptime, longer than the entire request lifetime.
-  // The boot-day watering inhibit is deliberately NOT cleared or changed.
   return configuredDay != 0U && s.day == configuredDay &&
          !actualStop && !attempted && !releaseApproved &&
-         s.clockVerified && s.readyAndOff && s.millis >= 10000U &&
+         s.clockVerified && s.readyAndOff &&
+         uptimeUs >= 0 && uptimeUs < kBootstrapMaxUptimeUs &&
          s.dayStartUnix >= kEarliestUnix && s.dayEndUnix > s.dayStartUnix &&
          s.dayEndUnix - s.dayStartUnix >= 23U * 3600U &&
          s.dayEndUnix - s.dayStartUnix <= 25U * 3600U &&
-         s.unixSeconds >= s.dayStartUnix && s.unixSeconds < s.dayEndUnix &&
-         request.sentAt >= s.dayStartUnix && request.sentAt <= s.unixSeconds &&
-         s.unixSeconds - request.sentAt < kMaxAgeSeconds &&
-         ha_bounded_watering::queueFresh(s.millis, request.receivedMs,
-                                         request.epoch, s.epoch);
+         s.unixSeconds >= s.dayStartUnix && s.unixSeconds < s.dayEndUnix;
+}
+
+// The adapter must verify the live OTA partition state, durably consume
+// PENDING_VERIFY by confirming VALID and read it back, then recheck the
+// clock and OFF/STOP conditions. Never seed if any step is uncertain.
+template <typename Adapter>
+const char* bootstrapOnce(Adapter& adapter, std::uint32_t day) {
+  if (!adapter.pending()) return "not_pending";
+  if (!adapter.consume()) return "ota_uncertain";
+  if (!adapter.stillEligible(day)) return "refused";
+  return adapter.seed(day);
 }
 
 // Durable high-water mark: an unavailable or uninitialized store is blocked,
