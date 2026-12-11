@@ -77,6 +77,19 @@ def source_contract():
             "diagnostic must stay in candidate status, skipped during ON/OTA")
     require(source.count("local_watering::readBlockedDayDiagnostic(") == 1,
             "unexpected diagnostic call path")
+    ota_diagnostic = status.split("// Read OTA metadata only", 1)[1].split(
+        "    tgSend(", 1)[0]
+    require(re.findall(r"\b(esp_ota_\w+)\s*\(", ota_diagnostic) ==
+            ["esp_ota_get_running_partition", "esp_ota_get_state_partition",
+             "esp_ota_get_boot_partition"],
+            "OTA status must only read metadata")
+    require("if (!pumpRunning && !otaTransferStarted) {" in ota_diagnostic and
+            'otaDiagnostic += "not_read"' in ota_diagnostic and
+            "err != ESP_OK" in ota_diagnostic and
+            "ESP_OTA_IMG_PENDING_VERIFY" in ota_diagnostic and
+            "ESP_OTA_IMG_VALID" in ota_diagnostic and
+            "canStoreTrackedPayload(status.length() + otaDiagnostic.length())" in ota_diagnostic,
+            "OTA diagnostic must preserve OFF/OTA, unknown/error and payload guards")
     seed = local_runtime.split("inline const char* seedMissingBlockedDay(", 1)[1].split(
         "// No initialization, erase, default or retry.", 1)[0]
     require(re.findall(r"\b(nvs_\w+)\s*\(", seed) ==
