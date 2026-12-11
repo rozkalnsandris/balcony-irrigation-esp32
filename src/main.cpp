@@ -2924,6 +2924,55 @@ void processCommand(
         "Uptime: " +
         getUptimeString();
 
+    // Read OTA metadata only while software reports OFF and no OTA transfer.
+    // No image verification, flash writes, confirmation or rollback here.
+    String otaDiagnostic = "\nOTA state: ";
+    if (!pumpRunning && !otaTransferStarted) {
+      const esp_partition_t* running = esp_ota_get_running_partition();
+      esp_ota_img_states_t state;
+      if (running == nullptr) {
+        otaDiagnostic += "no_running_partition";
+      } else {
+        const esp_err_t err = esp_ota_get_state_partition(running, &state);
+        if (err != ESP_OK) {
+          otaDiagnostic += "error ";
+          otaDiagnostic += String(static_cast<long>(err));
+        } else {
+          switch (state) {
+            case ESP_OTA_IMG_NEW: otaDiagnostic += "NEW"; break;
+            case ESP_OTA_IMG_PENDING_VERIFY: otaDiagnostic += "PENDING_VERIFY"; break;
+            case ESP_OTA_IMG_VALID: otaDiagnostic += "VALID"; break;
+            case ESP_OTA_IMG_INVALID: otaDiagnostic += "INVALID"; break;
+            case ESP_OTA_IMG_ABORTED: otaDiagnostic += "ABORTED"; break;
+            case ESP_OTA_IMG_UNDEFINED: otaDiagnostic += "UNDEFINED"; break;
+            default: otaDiagnostic += "unknown"; break;
+          }
+        }
+      }
+      const esp_partition_t* boot = esp_ota_get_boot_partition();
+      otaDiagnostic += "\nOTA boot match: ";
+      otaDiagnostic += (running == nullptr || boot == nullptr) ? "unknown" :
+          (running->address == boot->address ? "yes" : "no");
+    } else {
+      otaDiagnostic += "not_read";
+    }
+    // Application SDK configuration is not proof of installed bootloader policy.
+#if defined(CONFIG_APP_ROLLBACK_ENABLE) && CONFIG_APP_ROLLBACK_ENABLE
+    otaDiagnostic += "\nOTA app rollback build: enabled";
+#else
+    otaDiagnostic += "\nOTA app rollback build: disabled";
+#endif
+#if defined(CONFIG_BOOTLOADER_APP_ANTI_ROLLBACK) && CONFIG_BOOTLOADER_APP_ANTI_ROLLBACK
+    otaDiagnostic += "\nOTA anti-rollback build: enabled";
+#else
+    otaDiagnostic += "\nOTA anti-rollback build: disabled";
+#endif
+    // Preserve delivery of the original status if the new fields do not fit.
+    if (telegramPayloadAllowed(status) &&
+        mqtt_runtime_policy::canStoreTrackedPayload(status.length() + otaDiagnostic.length())) {
+      status += otaDiagnostic;
+    }
+
     tgSend(
       status
     );
