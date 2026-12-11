@@ -93,9 +93,32 @@ def source_contract():
     require("#define BALCONY_NVS_BOOTSTRAP_DAY 0U" in source and
             "static_assert(kBootstrapDay == 0U || !kLocalReleaseApproved" in source,
             "commissioning must default off and exclude release")
+    policy = Path("include/local_watering_policy.h").read_text(encoding="utf-8")
+    require("decodeBootstrap" not in source + policy and "nvsseed:" not in source + policy,
+            "MQTT commissioning command must be removed")
+    require('extern "C" bool verifyRollbackLater() { return kBootstrapDay != 0U; }' in source and
+            "CONFIG_BOOTLOADER_APP_ANTI_ROLLBACK" in source,
+            "only commissioning may defer first-boot confirmation; no anti-rollback")
+    boot = source.split("void serviceNvsBootstrap(", 1)[1].split("\n#endif", 1)[0]
     require(source.count("local_watering::seedMissingBlockedDay(") == 1 and
-            "bootstrapAttempted = true;\n    bootstrapResult = local_watering::seedMissingBlockedDay(snapshot.day);" in source,
-            "commissioning must consume one attempt before the sole write call")
+            source.count("serviceNvsBootstrap(") == 2 and
+            "serviceNvsBootstrap(clockObservation);" in source and
+            boot.index("bootstrapAttempted = true;", boot.index("// Consume the RAM latch")) <
+            boot.index("esp_ota_mark_app_valid_cancel_rollback()"),
+            "one loop-only attempt, latched before flash mutation")
+    require("state == ESP_OTA_IMG_PENDING_VERIFY" in boot and
+            "esp_ota_mark_app_valid_cancel_rollback() == ESP_OK &&" in boot and
+            "state == ESP_OTA_IMG_VALID" in boot and
+            "localClock.read(s);" in boot and
+            "return local_watering::seedMissingBlockedDay(day);" in boot,
+            "first-boot confirmation and fresh gate must precede seed")
+    once = policy.split("const char* bootstrapOnce(", 1)[1].split("\n}", 1)[0]
+    order = ["adapter.pending()", "adapter.consume()", "adapter.stillEligible(day)", "adapter.seed(day)"]
+    require(all(x in once for x in order) and
+            [once.index(x) for x in order] == sorted(once.index(x) for x in order),
+            "durable OTA state must be consumed before seed")
+    require(source.count("if (kBootstrapDay != 0U) return;") == 3,
+            "commissioning must reject MQTT admission and normal STOP marker writes")
     require("if (!kCacheSafeSdk) return false;" in runtime, "SDK fail-closed gate absent")
     require("alarm.flags.auto_reload_on_alarm = false;" in runtime, "not a one-shot")
     require("count > armedFromCount_" in runtime, "counter progression not checked")

@@ -53,7 +53,7 @@ NVS namespace `localwatering`, u32 key `blockedday`: read an existing
 record, require a monotonic day increase, commit and reopen for readback.
 Missing, invalid or failed state inhibits; no request initializes or erases
 the store. The day key is tm_year * 366 + tm_yday + 1; it is ordered rather
-than a Unix day number. The normal candidate has no enabled bootstrap path. A separate date-bound commissioning source path is described below; no device write is authorized. The default Arduino NVS
+than a Unix day number. The normal candidate has no enabled bootstrap path. A separate date-bound OTA-only commissioning source proposal is described below; no device write is authorized. The default Arduino NVS
 partition may be automatically erased during framework startup on certain
 initialization errors; an absent marker then blocks admission. See the
 bench preflight for the pinned source audit and provisioning constraints. A
@@ -78,55 +78,74 @@ The final guard checks request/day/epoch/readiness, the reserved day and
 the original scan-start budget; the 1-second wall-time and 100 ms queue
 slack are conservative. The existing hardware guard remains unchanged.
 
-## Existing-board NVS commissioning (source only)
+## Existing-board NVS commissioning — OTA only (source proposal)
 
-The historical #91 OTA/status receipt shows the inhibited firmware
-`1c2d56d3ba364e03734f9a0834dae1dc28869ab4` reporting `NVS blockedday: missing`
-on 2026-12-10. This does not distinguish an absent namespace from an absent
-key or establish partition health. Never apply the blank-bench NVS image
-to this nonblank board.
+The inhibited diagnostic firmware from #91 reported `NVS blockedday: missing`
+on 2026-12-10; that is not proof of partition health. #92's MQTT seed
+design is superseded: a sanitized live Mosquitto projection showed password
+authentication but no ACL file, auth plugin or include directory. It does
+not establish exclusive HA publication rights. Do not deploy the #92
+commissioning binary or introduce new MQTT credentials, topics or services.
 
-The opt-in build flag `BALCONY_NVS_BOOTSTRAP_DAY` defaults to zero. A future
-separately reviewed commissioning artifact must bind a nonzero verified
-Europe/Berlin day ordinal, exact source, build flags, target and hashes.
-Ordinary candidate builds reject commissioning requests; the temporary
-build rejects ordinary watering requests. The release literal remains
-false and cannot coexist with a nonzero commissioning day. No new topic,
-service, scheduler or production publisher is introduced.
+The normal candidate remains hard-inhibited and never seeds a missing key.
+A separate explicitly authorized commissioning OTA artifact uses the existing
+`BALCONY_NVS_BOOTSTRAP_DAY` build flag, zero by default. Bind the nonzero
+verified Europe/Berlin day, exact source/artifact, target and explicit
+first-boot write authority. In this special image only, reject all ordinary
+watering requests and all MQTT commissioning requests, while preserving
+OFF/STOP GPIO and the latch. Ordinary STOP persistence is disabled only
+in this non-actuating image, so no unrelated marker is written.
 
-Commissioning requires an explicit single non-retained
-`nvsseed:<10 decimal Unix seconds>` on the existing HA command route,
-from the separately verified exclusive publisher, with fresh timestamp,
-queue/STOP epoch, verified local clock, configured current day, OFF/ready
-and minimum ten seconds uptime. Timestamp is not authentication; broker
-publisher exclusivity must be established before authorization. The
-first eligible request consumes a RAM attempt latch before any write.
-No automatic action at boot, no fallback on missing data, no clearing
-the boot-day or STOP inhibit, no retry. A reset loses the RAM latch;
-a previously fresh command expires before the minimum boot age, but a
-newly generated command after reset is not technically impossible.
-The owner must not authorize or send a second command after ambiguity.
+Use the existing ESP-IDF OTA first-boot state as the single-use authority
+rather than a new persistent NVS attempt key. The pinned Arduino 3.3.11
+source has a weak C-linkage `verifyRollbackLater()` hook; its default false
+confirms PENDING_VERIFY at init. Override only for the date-bound image
+to defer normal OTA confirmation until the existing loop observes verified
+clock/day, cutoff ready, Wi-Fi, relay OFF and no STOP or OTA in progress,
+within 180 seconds of monotonic uptime. A nonzero build requires SDK
+rollback support and excludes SDK anti-rollback. No change to bootloader,
+partition layout, eFuse, broker or credentials. Actual device rollback
+configuration must still be verified; SDK headers alone are not proof.
+No alternative seed path if PENDING_VERIFY is absent or uncertain.
 
-The helper rechecks absence with a read-only handle, opens only
-`localwatering` for writing, checks key absence with `nvs_find_key` to
-avoid replacing even a wrong-type value, writes the verified current
-ordinal with `nvs_set_u32`, commits once, closes and reopens for typed
-readback. Existing values (including zero or wrong type), read errors,
-or unexpected results refuse commissioning. Opening the namespace can
-itself create metadata; any uncertainty after that is STOP. No erase,
-partition image, other key, or recovery write. NVS internal wear leveling
-and framework startup behavior remain outside the one-key logical write
-claim. The status includes the compiled day, outcome and raw key; a
-matching readback is not proof of power-loss durability.
+On the first eligible loop observation, consume the RAM attempt latch.
+Require the running partition state to be `ESP_OTA_IMG_PENDING_VERIFY`.
+Confirm the running app with `esp_ota_mark_app_valid_cancel_rollback()`
+and require readback `ESP_OTA_IMG_VALID` before any NVS seed. Recheck
+verified clock/day, uptime, OFF and STOP/OTA conditions immediately
+after confirmation. Only then invoke the existing namespace-scoped
+helper to seed a missing u32 `localwatering/blockedday` once, commit and
+read back. Never overwrite an existing (including zero or wrong-type)
+marker or erase a partition. Any failure or uncertain result is terminal
+for this attempt, with no automatic retry. On reboot the consumed VALID
+state cannot authorize another seed; with the installed rollback-enabled
+bootloader, a reset before confirmation follows its existing rollback
+semantics rather than repeating first-boot commissioning. This behavior
+requires actual target verification; do not deliberately reboot, roll
+back or recover after an uncertain result. An invalid or expired clock,
+STOP, no PENDING_VERIFY, failed confirmation or failed readback cannot
+seed. Date and uptime are eligibility conditions, not authentication.
+The authorized authenticated OTA transfer selects the special artifact;
+no claim of cryptographic signed firmware or authenticated SNTP is made.
 
-Before any actual commissioning: verify the exact build and actual
-device partition/security identity, isolation, recovery, publisher
-exclusivity and clock. Separate one-shot OTA/commissioning authority
-must bind the artifact, target, day and bounded operation. After a
-successful verified seed, use a separately authorized ordinary inhibited
-candidate without the opt-in flag; never leave commissioning mode as a
-production image. Keep the motor disconnected and HA gates inhibited.
-Phase A/B and physical release remain outstanding.
+The status retains the compiled day, outcome and raw NVS key. A successful
+readback is not proof of power-loss durability. Before any LIVE use,
+verify actual board partition/security/rollback and recovery evidence,
+isolation, host/device clock and exact artifact. The one composite
+authorization must explicitly cover OTA, the deferred ordinary OTA
+confirmation and the one scoped first-boot NVS write, including the
+pre-confirmation reset/rollback risk. No MQTT publish is required for the
+seed itself. Keep all HA release gates inhibited and motor disconnected.
+After success the inhibited commissioning image may remain idle until
+the next separately authorized ordinary candidate transfer; never use
+it for production watering. The separate exclusive HA publisher issue
+remains a production-release gate, not a prerequisite for this OTA-only
+seed. Phase A/B and physical release are not complete.
+
+References: [ESP-IDF 5.5.5 OTA state/rollback](https://docs.espressif.com/projects/esp-idf/en/v5.5.5/esp32/api-reference/system/ota.html)
+and [NVS API](https://docs.espressif.com/projects/esp-idf/en/v5.5.5/esp32/api-reference/storage/nvs_flash.html).
+The pinned Arduino source hook and build SDK headers were inspected
+read-only; no device bootloader or persistence behavior was tested.
 
 ## Release boundary
 

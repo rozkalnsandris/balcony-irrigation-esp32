@@ -224,6 +224,17 @@ static_assert(kBootstrapDay == 0U || !kLocalReleaseApproved,
               "commissioning cannot coexist with release");
 bool bootstrapAttempted = false;
 const char* bootstrapResult = "not_attempted";
+// Arduino normally confirms PENDING_VERIFY during initArduino. Only the
+// explicit commissioning artifact defers that confirmation to our gate.
+// The C-linkage override matches the pinned Arduino 3.3.11 weak hook.
+#if defined(CONFIG_APP_ROLLBACK_ENABLE) && CONFIG_APP_ROLLBACK_ENABLE
+extern "C" bool verifyRollbackLater() { return kBootstrapDay != 0U; }
+#else
+static_assert(kBootstrapDay == 0U, "commissioning requires SDK OTA rollback");
+#endif
+#if defined(CONFIG_BOOTLOADER_APP_ANTI_ROLLBACK) && CONFIG_BOOTLOADER_APP_ANTI_ROLLBACK
+static_assert(kBootstrapDay == 0U, "commissioning must not update eFuse");
+#endif
 bool localStopInhibited = false;
 uint32_t localSequence = 0U;
 struct LocalStartContext {
@@ -760,10 +771,62 @@ bool localStartCurrent() {
 // Called in the main task only, after the urgent callback forced GPIO OFF.
 // The boot-day inhibit also covers reset before this durable write.
 void persistLocalStop() {
+  // The commissioning image cannot admit watering at all. STOP still
+  // forces OFF and latches; do not make an unrelated day-store write.
+  if (kBootstrapDay != 0U) return;
   local_watering::Snapshot s;
   if (!localClock.read(s)) return;
   const auto day = localDays.read();
   if (local_watering::mayReserve(day, s.day)) localDays.reserve(s.day);
+}
+
+// Only the special inhibited artifact can reach this loop service.
+// No MQTT command, OTA callback or ordinary boot can invoke the seed.
+void serviceNvsBootstrap(local_watering::Snapshot observation) {
+  if (kBootstrapDay == 0U || bootstrapAttempted) return;
+  const auto uptime = esp_timer_get_time();
+  if (uptime < 0 || uptime >= local_watering::kBootstrapMaxUptimeUs ||
+      localStopInhibited || urgentPumpStopPending || otaTransferStarted ||
+      pumpRunning || digitalRead(RELAY_PIN) != RELAY_OFF ||
+      (observation.clockVerified && observation.day != kBootstrapDay)) {
+    bootstrapAttempted = true;
+    bootstrapResult = "refused";
+    return;
+  }
+  observation.readyAndOff = boundedCutoff.ready() &&
+                           WiFi.status() == WL_CONNECTED;
+  if (!local_watering::bootstrapEligible(observation, kBootstrapDay, uptime,
+        localStopInhibited, bootstrapAttempted, kLocalReleaseApproved)) return;
+  // Consume the RAM latch before any flash operation. No retry.
+  bootstrapAttempted = true;
+  struct Adapter {
+    const esp_partition_t* running = esp_ota_get_running_partition();
+    bool pending() {
+      esp_ota_img_states_t state;
+      return running != nullptr &&
+          esp_ota_get_state_partition(running, &state) == ESP_OK &&
+          state == ESP_OTA_IMG_PENDING_VERIFY;
+    }
+    bool consume() {
+      esp_ota_img_states_t state;
+      return esp_ota_mark_app_valid_cancel_rollback() == ESP_OK &&
+          esp_ota_get_state_partition(running, &state) == ESP_OK &&
+          state == ESP_OTA_IMG_VALID;
+    }
+    bool stillEligible(uint32_t day) {
+      local_watering::Snapshot s;
+      localClock.read(s);
+      s.readyAndOff = !pumpRunning && digitalRead(RELAY_PIN) == RELAY_OFF &&
+          boundedCutoff.ready() && WiFi.status() == WL_CONNECTED &&
+          !otaTransferStarted && !urgentPumpStopPending;
+      return local_watering::bootstrapEligible(s, day, esp_timer_get_time(),
+          localStopInhibited, false, kLocalReleaseApproved);
+    }
+    const char* seed(uint32_t day) {
+      return local_watering::seedMissingBlockedDay(day);
+    }
+  } adapter;
+  bootstrapResult = local_watering::bootstrapOnce(adapter, kBootstrapDay);
 }
 #endif
 
@@ -2038,12 +2101,8 @@ void mqttMessageHandler(
     if (fromHA) {
       if (originalLength != length) return;
 #if BALCONY_HA_BOUNDED_PROTOCOL
-      if (kBootstrapDay != 0U) {
-        // Commissioning build accepts only the distinct seed request;
-        // urgent STOP/OFF is still handled above, independently.
-        if (!local_watering::decodeBootstrap(true, metadata.retained, command,
-                length, millis(), pumpStopEpoch, decoded)) return;
-      } else
+      // No HA watering/commissioning command is accepted in this image.
+      if (kBootstrapDay != 0U) return;
 #endif
       if (!local_watering::decode(true, metadata.retained, command, length,
                                 millis(), pumpStopEpoch, decoded)) return;
@@ -2970,19 +3029,7 @@ void processBoundedCommand(const PendingCommand& item) {
   if (!ha_fresh_offer::exactHex(FIRMWARE_GIT_REV,
                                 ha_fresh_offer::kFirmwareChars)) return;
   local_watering::Request request;
-  if (kBootstrapDay != 0U) {
-    if (!local_watering::decodeBootstrap(item.fromHA, false,
-          item.payload.c_str(), item.payload.length(), item.receivedAt,
-          item.stopEpoch, request)) return;
-    const auto snapshot = localSnapshot();
-    if (!local_watering::bootstrapEligible(request, snapshot, kBootstrapDay,
-          localStopInhibited, bootstrapAttempted, kLocalReleaseApproved)) return;
-    // Consume the attempt before any namespace write. Never clear this
-    // latch or the existing DayStore/STOP/clock state; no automatic retry.
-    bootstrapAttempted = true;
-    bootstrapResult = local_watering::seedMissingBlockedDay(snapshot.day);
-    return;
-  }
+  if (kBootstrapDay != 0U) return;
   if (!local_watering::decode(item.fromHA, false, item.payload.c_str(),
                               item.payload.length(), item.receivedAt,
                               item.stopEpoch, request)) return;
@@ -3332,6 +3379,7 @@ void loop() {
   // first verified local day after every reboot remains blocked.
   local_watering::Snapshot clockObservation;
   localClock.read(clockObservation);
+  serviceNvsBootstrap(clockObservation);
 #endif
   processCommandQueue();
 
