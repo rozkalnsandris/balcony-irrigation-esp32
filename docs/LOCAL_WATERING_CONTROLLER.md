@@ -129,9 +129,11 @@ The authorized authenticated OTA transfer selects the special artifact;
 no claim of cryptographic signed firmware or authenticated SNTP is made.
 
 The status retains the compiled day, outcome and raw NVS key. A successful
-readback is not proof of power-loss durability. Before any LIVE use,
-verify actual board partition/security/rollback and recovery evidence,
-isolation, host/device clock and exact artifact. The one composite
+readback is not proof of power-loss durability. Before any LIVE use, verify isolation, host/device clock and the exact
+artifact. The full board partition/security/rollback and recovery evidence
+remains required for qualification and release. A narrowly scoped
+Wi-Fi-only commissioning acceptance is proposed below; it does not claim
+that full qualification has passed. The one composite
 authorization must explicitly cover OTA, the deferred ordinary OTA
 confirmation and the one scoped first-boot NVS write, including the
 pre-confirmation reset/rollback risk. No MQTT publish is required for the
@@ -146,6 +148,70 @@ References: [ESP-IDF 5.5.5 OTA state/rollback](https://docs.espressif.com/projec
 and [NVS API](https://docs.espressif.com/projects/esp-idf/en/v5.5.5/esp32/api-reference/storage/nvs_flash.html).
 The pinned Arduino source hook and build SDK headers were inspected
 read-only; no device bootloader or persistence behavior was tested.
+
+## Wi-Fi-only commissioning acceptance — one isolated board
+
+Evidence receipt, 2026-12-12 (Europe/Berlin): the owner reported all
+actuator/control paths physically disconnected, human presence and HA
+watering disabled. The host preflight observed the Hermes watering job
+paused, legacy bot inactive, target/slot match and scoped firewall. The
+one separately authorized application-only OTA transferred source
+`a94ce99acf7dfefba4c019638af4e45b09e55099`, application SHA256
+`a2706b2e4f1cc9348e31d96e799fd28cd56197200ba1df3899f75a96a2c36b6a`
+(1052992 bytes), transport RC=0. At 07:28:14 the owner supplied fresh
+/statuss with that exact revision, Wi-Fi/MQTT connected, uptime 9 min,
+software OFF, HA candidate inhibited, 1310720-byte next OTA slot,
+`NVS blockedday: missing`, `OTA state: VALID`, boot match yes, SDK app
+rollback enabled and SDK anti-rollback disabled.
+
+The prior ordinary image was
+`1c2d56d3ba364e03734f9a0834dae1dc28869ab4`. Its source has no explicit
+OTA-state confirmation path. The exact build workspaces have matching
+pinned Arduino 3.3.11 Updater.cpp and esp32-hal-misc.c hashes; the
+updater selects the new application with esp_ota_set_boot_partition(),
+and ordinary initArduino confirms only a PENDING_VERIFY image. ESP-IDF
+5.5.5 documents NEW -> PENDING_VERIFY in the rollback-enabled bootloader
+and VALID after confirmation. The successful observed new-image VALID
+state is consequently strong operational evidence for the normal
+first-boot confirmation path, not a direct readout of installed
+bootloader options, eFuse state, signature policy or the ability to
+recover after a failed boot. Both inspected ordinary application
+headers report secure_version=0. No forced reset or rollback test was
+performed. A known-good recovery application artifact was hash-checked
+on the host, not actually restored.
+
+Proposed limited acceptance (requires explicit owner acceptance of the
+residual uncertainty in addition to the later exact composite LIVE
+authorization): accept this observed OTA evidence instead of demanding a
+USB inspection or another diagnostic OTA solely for the **inhibited,
+date-bound NVS commissioning** attempt on this same board. No waiver
+for qualification, physical cutoff, production watering or recovery
+verification. Owner must confirm manual recovery access/ability and
+accept possible loss of Wi-Fi access, failed rollback and manual
+reprogramming if needed. No claim that a recovery file alone establishes
+that ability. If manual recovery cannot be undertaken, remain BLOCKED.
+
+Before that one attempt, revalidate the exact current ordinary runtime,
+software OFF, missing key, VALID/boot match, next-slot size, current
+local day and time, isolation, disabled HA/scheduler and target identity.
+Build and verify a single exact inhibited commissioning artifact for
+that day, with the same pinned toolchain/SDK, secure_version=0, rollback
+support and anti-rollback disabled; verify the strong deferred-confirmation
+hook in the actual ELF, bootstrap day and all existing contract checks.
+Do not install bootloader, partition table, credentials or other data.
+Bind the artifact and day, OTA confirmation, one scoped NVS write and
+pre-confirmation reset/recovery risk to the separate composite LIVE
+authorization. Retain the actual PENDING_VERIFY check, confirmation and
+VALID readback before the seed, all clock/OFF/STOP and uptime gates,
+single-use semantics and no retry. If PENDING_VERIFY is not observed,
+do not seed. No deliberate reset to demonstrate rollback.
+
+After the attempt, require fresh status with exact commissioning
+identity/day, successful scoped seed outcome, matching typed marker,
+VALID, boot match and OFF. An ambiguous result is STOP; do not retry,
+reboot or reflash automatically. The image remains inhibited and
+physically isolated. Restoration of an ordinary candidate, phase A/B
+and eventual release remain separate reviewed steps.
 
 ## Release boundary
 
